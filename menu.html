@@ -1,42 +1,60 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>AdSpark Burger House — Menu AR</title>
+<title>AdSpark Burger House — Menu AR v2</title>
 <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:system-ui,sans-serif;overflow:hidden;background:#140d0a;color:#fff}
-#ui{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 30%,#4a2410,#140d0a 75%);text-align:center;padding:24px}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif;color:#fff}
+/* v2 FIX: camera video sab se peeche NAHI, canvas ke neeche saaf dikhna chahiye.
+   Purani page mein WebGL canvas kala (opaque) tha, is liye camera kala nazar aata tha. */
+body>video, video#mindar-video{
+  position:fixed !important; inset:0 !important;
+  width:100% !important; height:100% !important;
+  object-fit:cover !important; z-index:1 !important;
+  background:#000; display:block !important; visibility:visible !important; opacity:1 !important;
+}
+a-scene{position:fixed !important; inset:0 !important; z-index:2 !important; background:transparent !important}
+a-scene canvas{background:transparent !important}
+#fallbackCam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;display:none;background:#000}
+#ui{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 30%,#4a2410,#140d0a 75%);text-align:center;padding:24px;overflow:auto}
 #ui h1{margin:0;font-size:30px;color:#ffb042}#ui p{margin:0;font-size:17px;line-height:1.55;color:#ffe9cf;max-width:420px}
 #ui img{width:190px;border-radius:14px;border:3px solid #ffb042}
 #start{border:0;border-radius:18px;background:#128a3a;color:#fff;font-size:21px;font-weight:800;padding:18px 30px}
-#bar{position:fixed;left:0;right:0;top:0;z-index:9;padding:12px;text-align:center;background:rgba(0,0,0,.55);font-size:16px;font-weight:700;display:none}
+#start:disabled{background:#555}
+#ver{position:fixed;top:8px;right:10px;z-index:11;font-size:12px;color:#ffd9a0;background:rgba(0,0,0,.5);padding:3px 8px;border-radius:8px}
+#bar{position:fixed;left:0;right:0;top:0;z-index:9;padding:12px 70px 12px 12px;text-align:center;background:rgba(0,0,0,.55);font-size:16px;font-weight:700;display:none}
 #bar.ok{background:rgba(10,90,40,.75)}
+#bar.err{background:rgba(150,20,20,.85)}
 #price{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9;background:#c82824;color:#fff;font-weight:800;font-size:19px;padding:10px 20px;border-radius:999px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
-#ctrl{position:fixed;left:0;right:0;bottom:0;z-index:9;display:none;gap:10px;padding:14px;justify-content:center}
+#ctrl{position:fixed;left:0;right:0;bottom:0;z-index:9;display:none;gap:10px;padding:14px;justify-content:center;flex-wrap:wrap}
 #ctrl button{border:0;border-radius:14px;background:rgba(30,30,36,.92);color:#fff;font-size:16px;font-weight:700;padding:14px 18px}
-a-scene{position:fixed;inset:0}
 </style></head><body>
+<div id="ver">Version 2</div>
+<video id="fallbackCam" autoplay muted playsinline></video>
 <div id="ui">
-<h1>🍔 Burger House Menu AR</h1>
+<h1>Burger House Menu AR</h1>
 <img src="menu-card.jpg" alt="Menu card">
 <p>1. Ye menu card print karo ya dusre phone / laptop par kholo.<br>
-2. Neeche button dabao, camera allow karo.<br>
-3. Camera card par rakho — burger 3D mein card par khara ho jayega. Camera ghumao, burger card ke saath tika rahega.</p>
-<button id="start">📷 CAMERA KHOLO</button>
+2. Neeche button dabao, camera Allow karo.<br>
+3. Camera card par rakho — burger 3D mein card par khara ho jayega.</p>
+<button id="start" disabled>Load ho raha hai…</button>
 <p style="font-size:13px;color:#cbb">Card ka saaf print / full screen, achi roshni — tracking smooth hogi.</p>
 </div>
-<div id="bar">Camera card par rakho…</div>
+<div id="bar">Camera khul raha hai…</div>
 <div id="price">Smash Burger — Rs 649</div>
 <div id="ctrl">
-<button id="spin">🔄 Ghoomna: ON</button>
+<button id="spin">Ghoomna: ON</button>
 <button id="small">Chhota</button>
 <button id="big">Bara</button>
+<button id="retry">Camera dobara</button>
 </div>
-<a-scene id="scene" mindar-image="imageTargetSrc: targets.mind; autoStart: false; filterMinCF: 0.00005; filterBeta: 0.0008; missTolerance: 8; warmupTolerance: 3; uiScanning: no; uiLoading: no; uiError: no"
- color-space="sRGB" renderer="colorManagement: true; antialias: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
-<a-assets><a-asset-item id="burgerModel" src="burger.glb"></a-asset-item></a-assets>
+<a-scene id="scene" mindar-image="imageTargetSrc: targets.mind; autoStart: false; maxTrack: 1; filterMinCF: 0.00005; filterBeta: 0.0008; missTolerance: 8; warmupTolerance: 3; uiScanning: no; uiLoading: no; uiError: no"
+ color-space="sRGB" renderer="alpha: true; antialias: false; colorManagement: true; physicallyCorrectLights: false"
+ background="transparent: true"
+ vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+<a-assets timeout="20000"><a-asset-item id="burgerModel" src="burger.glb"></a-asset-item></a-assets>
 <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 <a-entity id="target" mindar-image-target="targetIndex: 0">
   <a-entity id="stand" rotation="90 0 0" position="0 -0.08 0.02">
@@ -48,30 +66,94 @@ a-scene{position:fixed;inset:0}
 </a-scene>
 <script>
 const $=id=>document.getElementById(id);
-let scale=0.60, spinning=true;
-$('start').onclick=async()=>{
-  $('ui').style.display='none'; $('bar').style.display='block'; $('ctrl').style.display='flex';
-  const sys=$('scene').systems['mindar-image-system'];
-  try{ await sys.start(); }
-  catch(e){ $('bar').textContent='Camera nahi khula. Browser mein camera Allow karke page reload karo.'; }
-};
+let scale=0.60, spinning=true, started=false;
+const scene=$('scene'), bar=$('bar');
+function say(t,cls){ bar.textContent=t; bar.className=cls||''; bar.style.display='block'; }
+
+function fixVideo(){
+  // MindAR jo bhi video banaye, use canvas ke neeche visible rakho
+  document.querySelectorAll('body > video').forEach(v=>{
+    if(v.id==='fallbackCam') return;
+    v.id='mindar-video';
+    v.muted=true; v.setAttribute('playsinline',''); v.setAttribute('muted','');
+    Object.assign(v.style,{position:'fixed',inset:'0',width:'100%',height:'100%',
+      objectFit:'cover',zIndex:'1',display:'block',visibility:'visible',opacity:'1'});
+    if(v.paused){ v.play().catch(()=>{}); }
+  });
+  // canvas transparent pakka karo
+  if(scene.renderer){
+    scene.renderer.setClearColor(0x000000,0);
+    scene.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+  }
+  const c=scene.querySelector('canvas');
+  if(c){ c.style.background='transparent'; c.style.zIndex='2'; }
+}
+// video element baad mein banta hai, is liye nazar rakho
+new MutationObserver(fixVideo).observe(document.body,{childList:true});
+
+function cameraVideo(){
+  return [...document.querySelectorAll('body > video')].find(v=>v.id!=='fallbackCam');
+}
+async function waitCamera(ms){
+  const t0=Date.now();
+  while(Date.now()-t0<ms){
+    fixVideo();
+    const v=cameraVideo();
+    if(v && v.videoWidth>0 && v.readyState>=2) return v;
+    await new Promise(r=>setTimeout(r,300));
+  }
+  return null;
+}
+
+scene.addEventListener('loaded',()=>{
+  fixVideo();
+  $('start').disabled=false;
+  $('start').textContent='CAMERA KHOLO';
+});
+// agar loaded event miss ho jaye to 8s baad button on kar do
+setTimeout(()=>{ if($('start').disabled){ $('start').disabled=false; $('start').textContent='CAMERA KHOLO'; } },8000);
+
+async function startAR(){
+  $('ui').style.display='none';
+  $('ctrl').style.display='flex';
+  say('Camera khul raha hai… Allow dabao');
+  const sys=scene.systems['mindar-image-system'];
+  if(!sys){ say('Tracking load nahi hua. Internet check karke page reload karo.','err'); return; }
+  try{
+    if(started){ try{ sys.stop(); }catch(e){} await new Promise(r=>setTimeout(r,500)); }
+    started=true;
+    const p=sys.start();
+    const v=await waitCamera(12000);
+    if(v){
+      say('Camera ON hai ('+v.videoWidth+'x'+v.videoHeight+') — ab camera menu card par rakho…');
+    }else{
+      say('Camera feed nahi aaya. Chrome mein lock icon > Site settings > Camera > Allow, phir "Camera dobara" dabao.','err');
+    }
+    await p; fixVideo();
+  }catch(e){
+    say('Camera nahi khula ('+(e&&e.name||'error')+'). Camera Allow karke "Camera dobara" dabao.','err');
+  }
+}
+$('start').onclick=startAR;
+$('retry').onclick=()=>{ location.href='menu.html?v=2&r='+Date.now(); };
+
 $('target').addEventListener('targetFound',()=>{
-  $('bar').textContent='✅ Card mil gaya — burger card par hai. Camera ghuma kar dekho.';
-  $('bar').className='ok'; $('price').style.display='block';
+  say('Card mil gaya — burger card par hai. Camera ghuma kar dekho.','ok');
+  $('price').style.display='block';
 });
 $('target').addEventListener('targetLost',()=>{
-  $('bar').textContent='Card kho gaya — camera wapas card par rakho.';
-  $('bar').className=''; $('price').style.display='none';
+  say('Card kho gaya — camera wapas card par rakho.');
+  $('price').style.display='none';
 });
 $('spin').onclick=()=>{
   spinning=!spinning;
   $('spinner').setAttribute('animation', spinning ?
     'property: rotation; to: 0 360 0; loop: true; dur: 14000; easing: linear' :
     'property: rotation; to: 0 0 0; loop: false; dur: 1');
-  $('spin').textContent='🔄 Ghoomna: '+(spinning?'ON':'OFF');
+  $('spin').textContent='Ghoomna: '+(spinning?'ON':'OFF');
 };
 function setScale(s){ scale=Math.min(0.95,Math.max(0.35,s));
-  $('burger').setAttribute('scale',`${scale} ${scale} ${scale}`); }
+  $('burger').setAttribute('scale',scale+' '+scale+' '+scale); }
 $('small').onclick=()=>setScale(scale-0.08);
 $('big').onclick=()=>setScale(scale+0.08);
 </script></body></html>
