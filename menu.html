@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>AdSpark Burger House — Menu AR v2</title>
+<title>AdSpark Burger House — Menu AR v3</title>
 <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 <style>
@@ -30,8 +30,14 @@ a-scene canvas{background:transparent !important}
 #price{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9;background:#c82824;color:#fff;font-weight:800;font-size:19px;padding:10px 20px;border-radius:999px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
 #ctrl{position:fixed;left:0;right:0;bottom:0;z-index:9;display:none;gap:10px;padding:14px;justify-content:center;flex-wrap:wrap}
 #ctrl button{border:0;border-radius:14px;background:rgba(30,30,36,.92);color:#fff;font-size:16px;font-weight:700;padding:14px 18px}
+#inapp{display:none;background:#7a2d00;border:2px solid #ffb042;border-radius:14px;padding:14px;max-width:430px}
+#inapp p{color:#fff;font-size:16px}
+#inapp button,#errbox button{border:0;border-radius:12px;background:#ffb042;color:#221100;font-size:16px;font-weight:800;padding:13px 18px;margin:8px 4px 0}
+#errbox{display:none;background:#5c0d0d;border:2px solid #ff7a6b;border-radius:14px;padding:14px;max-width:430px}
+#errbox p{color:#fff;font-size:16px}
+#chromeBtn{border:2px solid #ffb042;border-radius:14px;background:transparent;color:#ffb042;font-size:16px;font-weight:800;padding:13px 20px}
 </style></head><body>
-<div id="ver">Version 2</div>
+<div id="ver">Version 3</div>
 <video id="fallbackCam" autoplay muted playsinline></video>
 <div id="ui">
 <h1>Burger House Menu AR</h1>
@@ -39,8 +45,21 @@ a-scene canvas{background:transparent !important}
 <p>1. Ye menu card print karo ya dusre phone / laptop par kholo.<br>
 2. Neeche button dabao, camera Allow karo.<br>
 3. Camera card par rakho — burger 3D mein card par khara ho jayega.</p>
+<div id="inapp">
+<p><b>Ye app ke andar wala browser lag raha hai.</b><br>
+Is mein camera aksar khulta hi nahi — screen kali reh jati hai.</p>
+<button id="inappChrome">Chrome mein kholo</button>
+<button id="inappCopy">Link copy karo</button>
+<p style="font-size:14px;margin-top:10px">Ya upar right par <b>⋮</b> dabao, phir <b>Open in Chrome / Browser mein kholo</b> chuno.</p>
+</div>
+<div id="errbox"><p id="errmsg"></p>
+<button id="errChrome">Chrome mein kholo</button>
+<button id="errCopy">Link copy karo</button>
+</div>
 <button id="start" disabled>Load ho raha hai…</button>
-<p style="font-size:13px;color:#cbb">Card ka saaf print / full screen, achi roshni — tracking smooth hogi.</p>
+<button id="chromeBtn">Chrome mein kholo</button>
+<p style="font-size:13px;color:#cbb">Card ka saaf print / full screen, achi roshni — tracking smooth hogi.<br>
+Camera na khule to ye page Chrome browser mein kholo, Facebook/Messenger ke andar nahi.</p>
 </div>
 <div id="bar">Camera khul raha hai…</div>
 <div id="price">Smash Burger — Rs 649</div>
@@ -69,6 +88,86 @@ const $=id=>document.getElementById(id);
 let scale=0.60, spinning=true, started=false;
 const scene=$('scene'), bar=$('bar');
 function say(t,cls){ bar.textContent=t; bar.className=cls||''; bar.style.display='block'; }
+
+/* ---- v3: in-app browser + camera permission fix ----
+   Facebook/Messenger/Instagram ke andar wale browser (WebView) mein
+   camera permission ka popup aksar aata hi nahi, screen kali atak jati hai.
+   Is liye: pehchan karo, Chrome mein kholne ka button do, aur camera
+   request par timeout lagao taake page hamesha ke liye atke nahi. */
+const PAGE_URL='https://umerhussain32.github.io/adspark-ar-demo/menu.html?v=3';
+const UA=navigator.userAgent||'';
+const IN_APP=/FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|MicroMessenger|Line\/|; wv\)/i.test(UA);
+if(IN_APP) $('inapp').style.display='block';
+
+function openInChrome(){
+  // Android par seedha Chrome kholne ki koshish; na ho to wapas isi page par
+  location.href='intent://umerhussain32.github.io/adspark-ar-demo/menu.html?v=3'
+    +'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='
+    +encodeURIComponent(PAGE_URL)+';end';
+}
+async function copyLink(btn){
+  try{ await navigator.clipboard.writeText(PAGE_URL); btn.textContent='Link copy ho gaya — Chrome mein paste karo'; }
+  catch(e){ prompt('Ye link copy karke Chrome mein kholo:',PAGE_URL); }
+}
+$('chromeBtn').onclick=openInChrome;
+$('inappChrome').onclick=openInChrome;
+$('errChrome').onclick=openInChrome;
+$('inappCopy').onclick=e=>copyLink(e.target);
+$('errCopy').onclick=e=>copyLink(e.target);
+
+function showError(msg){
+  $('ui').style.display='flex';
+  $('ctrl').style.display='none';
+  bar.style.display='none';
+  $('errmsg').innerHTML=msg;
+  $('errbox').style.display='block';
+  $('start').disabled=false;
+  $('start').textContent='CAMERA DOBARA TRY KARO';
+  window.scrollTo(0,0);
+}
+
+/* Camera constraints naram rakho: exact size/facing mangne par saste
+   phones par camera fail ho jata hai. MindAR ki apni request ko bhi
+   inhi naram constraints par badal do, aur preflight wali stream
+   MindAR ko de do taake permission do dafa na mangi jaye. */
+const RELAXED={audio:false,video:{facingMode:{ideal:'environment'},
+  width:{ideal:1280},height:{ideal:720}}};
+let preStream=null;
+if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+  const origGUM=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia=function(){
+    if(preStream){ const s=preStream; preStream=null; return Promise.resolve(s); }
+    return origGUM(RELAXED);
+  };
+  var rawGUM=origGUM;
+}
+function gumWithTimeout(constraints,ms){
+  return Promise.race([
+    rawGUM(constraints),
+    new Promise((_,rej)=>setTimeout(()=>{
+      const e=new Error('timeout'); e.name='TimeoutError'; rej(e);
+    },ms))
+  ]);
+}
+async function preflightCamera(){
+  if(!window.isSecureContext) throw Object.assign(new Error('insecure'),{name:'InsecureContext'});
+  if(!navigator.mediaDevices || !rawGUM) throw Object.assign(new Error('noapi'),{name:'NoCameraAPI'});
+  const ladder=[RELAXED,
+    {audio:false,video:{facingMode:{ideal:'environment'}}},
+    {audio:false,video:true}];
+  let lastErr=null;
+  for(const c of ladder){
+    try{ return await gumWithTimeout(c,12000); }
+    catch(e){
+      lastErr=e;
+      // Sirf size/facing wali ghalti par agla naram option try karo.
+      // Permission/timeout par dobara mangna popup ko aur atka dega.
+      if(e.name!=='OverconstrainedError' && e.name!=='NotFoundError'
+         && e.name!=='NotReadableError') throw e;
+    }
+  }
+  throw lastErr;
+}
 
 function fixVideo(){
   // MindAR jo bhi video banaye, use canvas ke neeche visible rakho
@@ -114,28 +213,59 @@ scene.addEventListener('loaded',()=>{
 setTimeout(()=>{ if($('start').disabled){ $('start').disabled=false; $('start').textContent='CAMERA KHOLO'; } },8000);
 
 async function startAR(){
+  $('errbox').style.display='none';
+  const sys=scene.systems['mindar-image-system'];
+  if(!sys){ showError('Tracking load nahi hua. Internet check karke page reload karo.'); return; }
+  $('start').disabled=true;
+  $('start').textContent='Camera khul raha hai…';
+  // Pehle khud camera khol kar pakka karo ke permission mil gayi hai.
+  // Popup na aaye to 12 second mein timeout — kali screen par atke nahi rahenge.
+  try{
+    preStream=await preflightCamera();
+  }catch(e){
+    const name=(e&&e.name)||'error';
+    if(name==='TimeoutError'){
+      showError('<b>Camera permission ka popup nahi aaya.</b><br>'
+        +(IN_APP?'Ye app ke andar wala browser hai, is mein camera band hota hai. '
+                 :'Browser ne camera ki ijazat nahi di. ')
+        +'Neeche wala button dabao aur page <b>Chrome</b> mein kholo, phir CAMERA KHOLO dabao.');
+    }else if(name==='NotAllowedError' || name==='SecurityError'){
+      showError('<b>Camera ki ijazat band hai.</b><br>'
+        +'Chrome mein upar lock icon dabao, Site settings, Camera, <b>Allow</b> karo. '
+        +'Phir page dobara kholo. Ya neeche se Chrome mein kholo.');
+    }else if(name==='InsecureContext' || name==='NoCameraAPI'){
+      showError('<b>Is browser mein camera nahi chal sakta.</b><br>'
+        +'Page <b>Chrome</b> mein kholo, phir CAMERA KHOLO dabao.');
+    }else{
+      showError('<b>Camera nahi khula ('+name+').</b><br>'
+        +'Koi aur app camera use kar rahi ho to band karo, phir dobara try karo. '
+        +'Na chale to page Chrome mein kholo.');
+    }
+    return;
+  }
   $('ui').style.display='none';
   $('ctrl').style.display='flex';
-  say('Camera khul raha hai… Allow dabao');
-  const sys=scene.systems['mindar-image-system'];
-  if(!sys){ say('Tracking load nahi hua. Internet check karke page reload karo.','err'); return; }
+  say('Camera ON hai — ab camera menu card par rakho…');
   try{
     if(started){ try{ sys.stop(); }catch(e){} await new Promise(r=>setTimeout(r,500)); }
     started=true;
-    const p=sys.start();
+    const p=sys.start(); // preflight wali stream hi MindAR ko milegi
     const v=await waitCamera(12000);
     if(v){
       say('Camera ON hai ('+v.videoWidth+'x'+v.videoHeight+') — ab camera menu card par rakho…');
     }else{
-      say('Camera feed nahi aaya. Chrome mein lock icon > Site settings > Camera > Allow, phir "Camera dobara" dabao.','err');
+      showError('<b>Camera khula lekin tasveer nahi aayi.</b><br>'
+        +'Page Chrome mein kholo aur dobara try karo.');
+      return;
     }
     await p; fixVideo();
   }catch(e){
-    say('Camera nahi khula ('+(e&&e.name||'error')+'). Camera Allow karke "Camera dobara" dabao.','err');
+    showError('<b>AR start nahi hua ('+((e&&e.name)||'error')+').</b><br>'
+      +'Page Chrome mein kholo aur dobara try karo.');
   }
 }
 $('start').onclick=startAR;
-$('retry').onclick=()=>{ location.href='menu.html?v=2&r='+Date.now(); };
+$('retry').onclick=()=>{ location.href='menu.html?v=3&r='+Date.now(); };
 
 $('target').addEventListener('targetFound',()=>{
   say('Card mil gaya — burger card par hai. Camera ghuma kar dekho.','ok');
