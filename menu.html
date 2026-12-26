@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>AdSpark Burger House — Menu AR v4</title>
+<title>AdSpark Burger House — Menu AR v5</title>
 <script src="aframe.min.js"></script>
 <script src="mindar-image-aframe.prod.js"></script>
 <style>
@@ -37,7 +37,7 @@ a-scene canvas{background:transparent !important}
 #errbox p{color:#fff;font-size:16px}
 #chromeBtn{border:2px solid #ffb042;border-radius:14px;background:transparent;color:#ffb042;font-size:16px;font-weight:800;padding:13px 20px}
 </style></head><body>
-<div id="ver">Version 4</div>
+<div id="ver">Version 5</div><div id="fps" style="position:fixed;top:8px;left:10px;z-index:11;font-size:12px;color:#bfffcf;background:rgba(0,0,0,.5);padding:3px 8px;border-radius:8px;display:none">FPS —</div>
 <video id="fallbackCam" autoplay muted playsinline></video>
 <div id="ui">
 <h1>Burger House Menu AR</h1>
@@ -69,8 +69,8 @@ Camera na khule to ye page Chrome browser mein kholo, Facebook/Messenger ke anda
 <button id="big">Bara</button>
 <button id="retry">Camera dobara</button>
 </div>
-<a-scene id="scene" mindar-image="imageTargetSrc: targets.mind; autoStart: false; maxTrack: 1; filterMinCF: 0.00005; filterBeta: 0.0008; missTolerance: 8; warmupTolerance: 3; uiScanning: no; uiLoading: no; uiError: no"
- color-space="sRGB" renderer="alpha: true; antialias: false; colorManagement: true; physicallyCorrectLights: false"
+<a-scene id="scene" mindar-image="imageTargetSrc: targets.mind; autoStart: false; maxTrack: 1; filterMinCF: 0.0002; filterBeta: 0.008; missTolerance: 12; warmupTolerance: 4; uiScanning: no; uiLoading: no; uiError: no"
+ color-space="sRGB" renderer="alpha: true; antialias: false; precision: mediump; powerPreference: high-performance; colorManagement: true; physicallyCorrectLights: false"
  background="transparent: true"
  vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
 <a-assets timeout="20000"><a-asset-item id="burgerModel" src="burger.glb"></a-asset-item></a-assets>
@@ -94,14 +94,14 @@ function say(t,cls){ bar.textContent=t; bar.className=cls||''; bar.style.display
    camera permission ka popup aksar aata hi nahi, screen kali atak jati hai.
    Is liye: pehchan karo, Chrome mein kholne ka button do, aur camera
    request par timeout lagao taake page hamesha ke liye atke nahi. */
-const PAGE_URL='https://umerhussain32.github.io/adspark-ar-demo/menu.html?v=4';
+const PAGE_URL='https://umerhussain32.github.io/adspark-ar-demo/menu.html?v=5';
 const UA=navigator.userAgent||'';
 const IN_APP=/FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|MicroMessenger|Line\/|; wv\)/i.test(UA);
 if(IN_APP) $('inapp').style.display='block';
 
 function openInChrome(){
   // Android par seedha Chrome kholne ki koshish; na ho to wapas isi page par
-  location.href='intent://umerhussain32.github.io/adspark-ar-demo/menu.html?v=4'
+  location.href='intent://umerhussain32.github.io/adspark-ar-demo/menu.html?v=5'
     +'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='
     +encodeURIComponent(PAGE_URL)+';end';
 }
@@ -131,7 +131,7 @@ function showError(msg){
    inhi naram constraints par badal do, aur preflight wali stream
    MindAR ko de do taake permission do dafa na mangi jaye. */
 const RELAXED={audio:false,video:{facingMode:{ideal:'environment'},
-  width:{ideal:1280},height:{ideal:720}}};
+  width:{ideal:960},height:{ideal:540},frameRate:{ideal:30,max:30}}};
 let preStream=null;
 if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
   const origGUM=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -182,7 +182,7 @@ function fixVideo(){
   // canvas transparent pakka karo
   if(scene.renderer){
     scene.renderer.setClearColor(0x000000,0);
-    scene.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+    if(!window.__prSet){window.__prSet=true;scene.renderer.setPixelRatio(1);}
   }
   const c=scene.querySelector('canvas');
   if(c){ c.style.background='transparent'; c.style.zIndex='2'; }
@@ -227,6 +227,25 @@ setTimeout(()=>{
   }
 },25000);
 
+function startFpsMeter(){
+  const el=$('fps'); el.style.display='block';
+  let frames=0,last=performance.now(),pr=1;
+  function loop(now){
+    frames++;
+    if(now-last>=1000){
+      const fps=Math.round(frames*1000/(now-last));
+      el.textContent='FPS '+fps;
+      // FPS kam ho to render halka, zyada ho to saaf
+      if(scene.renderer){
+        if(fps<24 && pr>0.7){ pr=Math.max(0.7,pr-0.15); scene.renderer.setPixelRatio(pr); }
+        else if(fps>50 && pr<1.25){ pr=Math.min(1.25,pr+0.25); scene.renderer.setPixelRatio(pr); }
+      }
+      frames=0; last=now;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
 async function startAR(){
   $('errbox').style.display='none';
   const sys=scene.systems && scene.systems['mindar-image-system'];
@@ -282,21 +301,29 @@ async function startAR(){
       return;
     }
     await p; fixVideo();
+    // MindAR video aa gaya, fallback video chhupa do (do video = double bojh)
+    fb.style.display='none'; fb.srcObject=null;
+    startFpsMeter();
   }catch(e){
     showError('<b>AR start nahi hua ('+((e&&e.name)||'error')+').</b><br>'
       +'Page Chrome mein kholo aur dobara try karo.');
   }
 }
 $('start').onclick=startAR;
-$('retry').onclick=()=>{ location.href='menu.html?v=4&r='+Date.now(); };
+$('retry').onclick=()=>{ location.href='menu.html?v=5&r='+Date.now(); };
 
+let lostTimer=null;
 $('target').addEventListener('targetFound',()=>{
+  clearTimeout(lostTimer);
   say('Card mil gaya — burger card par hai. Camera ghuma kar dekho.','ok');
   $('price').style.display='block';
 });
 $('target').addEventListener('targetLost',()=>{
-  say('Card kho gaya — camera wapas card par rakho.');
-  $('price').style.display='none';
+  clearTimeout(lostTimer);
+  lostTimer=setTimeout(()=>{
+    say('Card kho gaya — camera wapas card par rakho.');
+    $('price').style.display='none';
+  },700);
 });
 $('spin').onclick=()=>{
   spinning=!spinning;
