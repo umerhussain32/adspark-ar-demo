@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>Ezio - AR Camera v3</title>
+<title>Ezio - AR Camera v4</title>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <style>
  *{box-sizing:border-box}
@@ -24,9 +24,14 @@
  p{color:#bbb;margin:6px 14px 14px;font-size:14px;line-height:1.45}
 </style></head><body>
 <h1>Ezio Auditore — AR</h1>
-<p class="ver">Version 3 — agar ye number nazar aaye to nayi page khuli hai</p>
-<button id="cambtn">📷 CAMERA KHOLO</button>
-<div id="status">Upar wala lal button dabao. Browser camera ki permission mangega — Allow dabana hai.</div>
+<p class="ver">Version 4 — floor tracking wala version</p>
+<button id="cambtn" style="background:#128a3a" onclick="location.href='ezio-marker.html'">🎯 FLOOR MODE — Marker par khara karo</button>
+<div id="status">Floor par chipkane ke liye upar wala hara button dabao. Pehle
+<a href="https://raw.githubusercontent.com/AR-js-org/AR.js/master/data/images/hiro.png" style="color:#ffd24d">ye marker tasveer</a>
+print karo ya dusre phone/laptop par khol kar floor par rakho, phir camera us par rakho.
+Neeche wala lal camera mode sirf overlay hai — wo floor track nahi karta, model screen ke saath ghumta hai.</div>
+<button id="overlaybtn" style="display:block;width:calc(100% - 24px);margin:8px 12px;background:#d92323;color:#fff;border:0;padding:14px;border-radius:16px;font-size:17px;font-weight:800">📷 CAMERA OVERLAY (floor track nahi)</button>
+<div id="xrstatus" style="margin:8px 12px;padding:10px;border-radius:12px;background:#22232a;color:#ccc;font-size:14px">ARCore floor check ho raha hai...</div>
 <div id="stage">
   <video id="cam" autoplay playsinline webkit-playsinline muted></video>
   <model-viewer id="mv" src="ezio.glb" alt="Ezio 3D model" ar ar-modes="webxr scene-viewer quick-look"
@@ -43,7 +48,7 @@
 <p>Camera mode har phone par chalta hai. Model drag karke ghumao, pinch se zoom karo.</p>
 <script>
 var mv=document.getElementById('mv'), cam=document.getElementById('cam'),
-    btn=document.getElementById('cambtn'), statusEl=document.getElementById('status');
+    btn=document.getElementById('overlaybtn'), statusEl=document.getElementById('status');
 var stream=null;
 function setStatus(text,ok){ statusEl.textContent=text; statusEl.className=ok?'ok':''; }
 async function tryCam(constraints){ return navigator.mediaDevices.getUserMedia(constraints); }
@@ -74,12 +79,12 @@ async function openCamera(){
   cam.style.display='block';
   try{ await cam.play(); }catch(e){}
   btn.textContent='✖ CAMERA BAND KARO';
-  setStatus('Camera ON hai. Ezio camera ke saamne khara hai. Drag karke ghumao, pinch se zoom karo.',true);
+  setStatus('Camera ON hai — ye overlay mode hai, floor track nahi hota. Floor ke liye hara FLOOR MODE button dabao.',true);
 }
 function closeCamera(){
   if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
   cam.srcObject=null; cam.style.display='none';
-  btn.textContent='📷 CAMERA KHOLO';
+  btn.textContent='📷 CAMERA OVERLAY (floor track nahi)';
   setStatus('Camera band hai. Dobara kholne ke liye lal button dabao.');
 }
 btn.addEventListener('click',openCamera);
@@ -96,5 +101,18 @@ spin.addEventListener('click',function(){
   spin.textContent=mv.autoRotate?'Stop rotate':'Start rotate';
 });
 if(location.search.indexOf('autocam=1')>-1){ openCamera(); }
+(async function(){
+  var el=document.getElementById('xrstatus');
+  try{
+    if(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')){
+      el.textContent='Is phone mein ARCore floor AR hai — neeche model par "ARCore floor mode" button dabao, camera floor ki taraf karke ahista ghumao, ring aaye to tap karke Ezio rakho.';
+      el.style.background='#12351f'; el.style.color='#b9f5c9';
+    }else{
+      el.textContent='Is phone/browser mein ARCore floor AR nahi hai — is liye bina marker ke floor tracking nahi hogi. Hara FLOOR MODE (marker) hi asal floor wala tareeqa hai is phone par.';
+    }
+  }catch(e){
+    el.textContent='ARCore check nahi ho saka — hara FLOOR MODE (marker) istemal karo.';
+  }
+})();
 </script>
 </body></html>
