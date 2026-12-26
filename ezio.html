@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ezio - AR Camera</title>
+<script type="module" src="https://unpkg.com/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<style>
+ body{margin:0;font-family:system-ui,sans-serif;background:#0d0d10;color:#f2f2f2;text-align:center}
+ h1{font-size:22px;margin:14px 8px 4px} p{color:#bbb;margin:4px 14px 10px;font-size:14px;line-height:1.45}
+ model-viewer{width:100%;height:74vh;background:radial-gradient(circle at 50% 35%,#2a2a33,#141419)}
+ .arbtn{background:#d92323;color:#fff;border:0;padding:14px 26px;border-radius:28px;font-size:17px;font-weight:800;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+ .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
+ .row button{background:#22232a;color:#eee;border:1px solid #3a3b45;padding:9px 16px;border-radius:20px;font-size:14px}
+ .row button.on{background:#d92323;border-color:#d92323;color:#fff;font-weight:700}
+</style></head><body>
+<h1>Ezio Auditore — AR</h1>
+<p>Drag to rotate, pinch to zoom. Tap the red AR button, allow camera, point at the floor and move phone slowly. Ezio will stand in your room at real height.</p>
+<model-viewer id="mv" src="ezio.glb" poster="ezio-poster.jpg" alt="Ezio 3D model" ar ar-modes="webxr scene-viewer quick-look"
+  camera-controls auto-rotate shadow-intensity="1" ar-scale="auto" ar-placement="floor" exposure="1.15" camera-orbit="20deg 82deg auto">
+  <button slot="ar-button" class="arbtn">📷 View in your room (AR)</button>
+</model-viewer>
+<div class="row">
+  <button data-s="0.5">Table size</button>
+  <button data-s="1" class="on">Real height</button>
+  <button id="spin">Stop rotate</button>
+</div>
+<p>Camera AR needs an ARCore phone. If AR button does not open camera, 3D rotate still works here.</p>
+<script>
+const mv=document.getElementById('mv');
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-s]').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  const s=parseFloat(b.dataset.s); mv.scale=`${s} ${s} ${s}`;
+});
+const spin=document.getElementById('spin');
+spin.onclick=()=>{ mv.autoRotate=!mv.autoRotate; spin.textContent=mv.autoRotate?'Stop rotate':'Start rotate'; };
+</script>
+</body></html>
