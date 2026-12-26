@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>Ezio - AR v6</title>
+<title>Ezio - AR v7</title>
 <script type="importmap">
 {"imports":{
  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -20,8 +20,9 @@
  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1}
  #gl{position:absolute;inset:0;z-index:2;display:none}
  #gl canvas{display:block}
- #hud{position:absolute;z-index:5;left:8px;top:8px;background:rgba(0,0,0,.62);color:#c9ffd6;
+ #hud{white-space:pre-line;position:absolute;z-index:5;left:8px;top:8px;background:rgba(0,0,0,.62);color:#c9ffd6;
    padding:8px 10px;border-radius:10px;font-size:12px;line-height:1.5;text-align:left;display:none;pointer-events:none}
+ #fps{position:absolute;z-index:6;right:8px;top:8px;background:rgba(0,0,0,.62);color:#ffe9a8;padding:6px 10px;border-radius:10px;font-size:13px;font-weight:800;display:none;pointer-events:none}
  #taplayer{position:absolute;inset:0;z-index:4;display:none;cursor:crosshair}
  #taplayer .hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.7);
    color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;font-weight:700;white-space:nowrap}
@@ -37,13 +38,13 @@
  #xrrow button{background:rgba(20,20,25,.85);color:#fff;border:1px solid #555;padding:10px 16px;border-radius:20px;font-size:14px;font-weight:700}
 </style></head><body>
 <h1>Ezio Auditore — AR</h1>
-<p class="ver">Version 6 — camera angle + height + ghoom kar side/back dekhna</p>
+<p class="ver">Version 7 — smooth anti-jitter: halka model, kam lag, floor par chipka anchor</p>
 <button id="floorbtn">🎯 FLOOR / TABLE DETECT KARO</button>
 <div id="status">Hara button dabao. Camera khulega, floor/table par tap karoge, Ezio wahan asal size mein khara hoga. Phir ghoom kar us ke side aur peeche se bhi dekh sakoge.</div>
 <div id="stage">
   <video id="cam" autoplay playsinline webkit-playsinline muted></video>
   <div id="gl"></div>
-  <div id="hud"></div>
+  <div id="hud"></div><div id="fps">FPS --</div>
   <div id="taplayer"><div class="hint">👆 Floor / table par tap karo</div></div>
 </div>
 <div class="row">
@@ -74,15 +75,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const $=id=>document.getElementById(id);
 const stage=$('stage'),cam=$('cam'),statusEl=$('status'),floorbtn=$('floorbtn'),
-      taplayer=$('taplayer'),hud=$('hud'),replaceBtn=$('replace');
+      taplayer=$('taplayer'),hud=$('hud'),replaceBtn=$('replace'),fpsEl=$('fps');
 const setStatus=(t,ok)=>{statusEl.textContent=t;statusEl.className=ok?'ok':'';};
 
 let modelH=1.9, plane='floor', stream=null, placed=false;
 let camHeight=1.45;
 
 /* ---------- three scene over camera ---------- */
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const renderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance',stencil:false,depth:true});
+let renderScale=0.8; /* low render res = smooth on weak phone; auto-adjusts by FPS */
+renderer.setPixelRatio(renderScale);
 $('gl').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(62,1,0.05,60);
@@ -91,8 +93,15 @@ const sun=new THREE.DirectionalLight(0xffffff,2.4); sun.position.set(2,5,2); sce
 
 const modelWrap=new THREE.Group(); modelWrap.visible=false; scene.add(modelWrap);
 let baseScale=1, modelReady=false;
-new GLTFLoader().load('ezio.glb',g=>{
+new GLTFLoader().load('ezio.glb?v=7',g=>{
   const inner=g.scene;
+  inner.traverse(o=>{ if(o.isMesh){ o.frustumCulled=false;
+    const m=o.material;
+    if(m&&m.isMeshStandardMaterial){ /* Lambert is far cheaper than PBR on weak GPU */
+      o.material=new THREE.MeshLambertMaterial({map:m.map||null,color:m.color,
+        emissive:m.emissive||0x000000,emissiveMap:m.emissiveMap||null,
+        transparent:!!m.transparent,alphaTest:m.alphaTest||0,side:m.side});
+      if(o.material.map)o.material.map.anisotropy=1; m.dispose(); } }});
   const box=new THREE.Box3().setFromObject(inner);
   const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
   baseScale=1/Math.max(size.y,0.001);           /* 1 unit = 1 metre of model */
@@ -114,6 +123,7 @@ addEventListener('resize',resize); resize();
 
 /* ---------- device orientation = camera angle ---------- */
 let gyroOK=false, rawQuat=new THREE.Quaternion(), haveGyro=false;
+const smoothQuat=new THREE.Quaternion(); let haveSmooth=false;
 const zee=new THREE.Vector3(0,0,1), euler=new THREE.Euler(),
       q0=new THREE.Quaternion(), q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
 addEventListener('deviceorientation',e=>{
@@ -138,6 +148,7 @@ async function enableGyro(){
 
 /* camera world state */
 const camPos=new THREE.Vector3(0,camHeight,0);
+const targetCamPos=new THREE.Vector3(0,camHeight,0); /* tracking target; camPos follows smoothed */
 const modelPos=new THREE.Vector3(0,0,-2.5);
 let dragYaw=0,dragPitch=-0.35,dragging=false,lastPX=0,lastPY=0;
 stage.addEventListener('pointerdown',e=>{
@@ -156,11 +167,31 @@ function camForward(){
   const f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
   return f;
 }
-function updateCamera(){
+function updateCamera(dt){
+  dt=Math.min(dt||0.016,0.05);
+  /* low-pass + deadzone on camera position: kills floor jitter/vibration */
+  targetCamPos.y=camHeight;
+  const dx=targetCamPos.x-camPos.x, dz=targetCamPos.z-camPos.z;
+  const dlen=Math.hypot(dx,dz);
+  if(dlen>0.004){ /* deadzone 4mm: tiny tracking noise ignored */
+    const a=1-Math.exp(-dt*5);               /* ~200ms smoothing */
+    let step=dlen*a, maxStep=dt*0.9;         /* cap speed, no sudden jumps */
+    if(step>maxStep)step=maxStep;
+    camPos.x+=dx/dlen*step; camPos.z+=dz/dlen*step;
+  }
   camPos.y=camHeight;
   camera.position.copy(camPos);
-  if(haveGyro) camera.quaternion.copy(rawQuat);
-  else{
+  if(haveGyro){
+    if(!haveSmooth){smoothQuat.copy(rawQuat);haveSmooth=true;}
+    else{
+      const ang=smoothQuat.angleTo(rawQuat);
+      if(ang>0.0022){ /* deadzone ~0.13deg: gyro noise ignored */
+        const a=1-Math.exp(-dt*11);          /* low-pass, still responsive */
+        smoothQuat.slerp(rawQuat,a);
+      }
+    }
+    camera.quaternion.copy(smoothQuat);
+  }else{
     euler.set(dragPitch,dragYaw,0,'YXZ');
     camera.quaternion.setFromEuler(euler);
   }
@@ -189,7 +220,8 @@ function placeAtTap(sx,sy){
   shadow.scale.setScalar(Math.max(modelH,0.3)/1.9);
   /* front faces the user at placement; walk around to see side/back */
   modelWrap.rotation.y=Math.atan2(camPos.x-modelPos.x,camPos.z-modelPos.z);
-  modelWrap.visible=shadow.visible=true; placed=true;
+  modelWrap.visible=shadow.visible=true; placed=true; /* anchor LOCKED: modelPos never moves after tap */
+  targetCamPos.set(camPos.x,camHeight,camPos.z);
   captureTemplate(sx,sy);
   return dc;
 }
@@ -200,9 +232,9 @@ function placeAtTap(sx,sy){
    walking in a circle moves the camera around the fixed model and
    its side/back come into view. A template at the model's base
    corrects drift. Rotation itself comes from the gyro.            */
-const PW=160, proc=document.createElement('canvas'), pctx=proc.getContext('2d',{willReadFrequently:true});
+const PW=96, proc=document.createElement('canvas'), pctx=proc.getContext('2d',{willReadFrequently:true});
 let prevGray=null, prevW=0, prevH=0, flowTimer=null;
-let template=null,tplPt=null; const TS=9;
+let template=null,tplPt=null; const TS=7;
 function grayFrame(){
   const vw=cam.videoWidth,vh=cam.videoHeight; if(!vw) return null;
   const ph=Math.round(PW*vh/vw);
@@ -239,10 +271,10 @@ function matchPatch(prev,cur,cx,cy,R){
     const nx=cx+dx,ny=cy+dy;
     if(nx<6||ny<6||nx>PW-6||ny>cur.h-6) continue;
     let s=0;
-    for(let y=-5;y<=5;y+=2)for(let x=-5;x<=5;x+=2){
+    for(let y=-4;y<=4;y+=2)for(let x=-4;x<=4;x+=2){
       const d=cur.g[(ny+y)*PW+nx+x]-prev.g[(cy+y)*PW+cx+x]; s+=d*d;
     }
-    if(s<bestScore){bestScore=s;best={dx,dy,score:s/36};}
+    if(s<bestScore){bestScore=s;best={dx,dy,score:s/25};}
   }
   return best;
 }
@@ -254,36 +286,36 @@ function flowStep(){
   const now=performance.now(), dt=Math.min(0.25,(now-lastFlowT)/1000||0.1); lastFlowT=now;
   if(prevGray&&prevW===f.w&&prevH===f.h){
     const dxs=[],dys=[],rad=[];
-    for(let gy=0.18;gy<0.95;gy+=0.19)for(let gx=0.12;gx<0.95;gx+=0.17){
+    for(let gy=0.2;gy<0.95;gy+=0.25)for(let gx=0.14;gx<0.95;gx+=0.22){
       const cx=Math.round(gx*PW),cy=Math.round(gy*f.h);
       /* skip centre where the model itself is */
       if(Math.abs(gx-0.5)<0.16&&gy<0.75) continue;
-      const m=matchPatch(prevGray,f,cx,cy,6);
+      const m=matchPatch(prevGray,f,cx,cy,4);
       if(m&&m.score<700){
         dxs.push(m.dx);dys.push(m.dy);
         rad.push(m.dx*(gx-0.5)+m.dy*(gy-0.5));   /* outward = moving forward */
       }
     }
-    if(dxs.length>=6){
+    if(dxs.length>=4){
       const mdx=median(dxs),mdy=median(dys),mrad=median(rad);
       const dist=Math.max(0.6,Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z));
       const focal=PW/(2*Math.tan(THREE.MathUtils.degToRad(31))); /* ~62deg vFOV */
       /* remove the part of flow caused by pure rotation (gyro already handles it) */
       let lat=-(mdx/focal)*dist;                  /* metres this step, sideways */
       let fwd=(mrad/0.25/focal)*dist*0.6;         /* divergence -> forward */
-      lat=THREE.MathUtils.clamp(lat,-0.06,0.06);
-      fwd=THREE.MathUtils.clamp(fwd,-0.06,0.06);
-      if(Math.abs(lat)>0.004||Math.abs(fwd)>0.004){
+      lat=THREE.MathUtils.clamp(lat,-0.035,0.035);
+      fwd=THREE.MathUtils.clamp(fwd,-0.035,0.035);
+      if(Math.abs(lat)>0.011||Math.abs(fwd)>0.011){ /* deadzone: small flow = noise */
         const fw=camForward();fw.y=0;fw.normalize();
         const right=new THREE.Vector3(-fw.z,0,fw.x);
-        camPos.addScaledVector(right,lat*0.7);
-        camPos.addScaledVector(fw,fwd*0.7);
+        targetCamPos.addScaledVector(right,lat*0.45);
+        targetCamPos.addScaledVector(fw,fwd*0.45);
       }
     }
     /* anchor: template at model base should stay where model base projects */
     if(template&&tplPt){
       let best=null,bestScore=1e18;
-      for(let cy=tplPt.y-14;cy<=tplPt.y+14;cy+=2)for(let cx=tplPt.x-14;cx<=tplPt.x+14;cx+=2){
+      for(let cy=tplPt.y-10;cy<=tplPt.y+10;cy+=2)for(let cx=tplPt.x-10;cx<=tplPt.x+10;cx+=2){
         if(cx<TS||cy<TS||cx>PW-TS||cy>f.h-TS) continue;
         let mean=0,k=0;
         for(let y=-TS;y<=TS;y+=2)for(let x=-TS;x<=TS;x+=2){mean+=f.g[(cy+y)*PW+cx+x];k++;}
@@ -300,11 +332,12 @@ function flowStep(){
         const r=stage.getBoundingClientRect();
         const px=(proj.x*0.5+0.5)*r.width, py=(-proj.y*0.5+0.5)*r.height;
         const errX=sp.x-px;                        /* tracked point vs model base */
-        if(Math.abs(errX)>14&&Math.abs(errX)<r.width*0.45){
+        if(Math.abs(errX)>30&&Math.abs(errX)<r.width*0.45){ /* 30px deadzone */
           const fw=camForward();fw.y=0;fw.normalize();
           const right=new THREE.Vector3(-fw.z,0,fw.x);
           const dist=Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z);
-          camPos.addScaledVector(right,-(errX/r.width)*dist*0.25);
+          const corr=THREE.MathUtils.clamp(-(errX/r.width)*dist*0.08,-0.02,0.02);
+          targetCamPos.addScaledVector(right,corr); /* slow drift fix only */
         }
       }
     }
@@ -313,10 +346,22 @@ function flowStep(){
 }
 
 /* ---------- render loop + HUD ---------- */
+let lastT=performance.now(),fpsFrames=0,fpsT=performance.now(),fpsVal=0,lastHud=0,lastScaleChange=0;
 function loop(){
   requestAnimationFrame(loop);
-  updateCamera();
-  if(placed){
+  const now=performance.now(), dt=(now-lastT)/1000; lastT=now;
+  fpsFrames++;
+  if(now-fpsT>=500){
+    fpsVal=Math.round(fpsFrames*1000/(now-fpsT)); fpsFrames=0; fpsT=now;
+    fpsEl.style.display='block';
+    fpsEl.textContent='FPS '+fpsVal+' · '+Math.round(renderScale*100)+'% res';
+    if(stream&&now-lastScaleChange>2000){ /* adaptive render res keeps it smooth */
+      if(fpsVal<22&&renderScale>0.55){renderScale=Math.max(0.55,renderScale-0.15);renderer.setPixelRatio(renderScale);resize();lastScaleChange=now;}
+      else if(fpsVal>48&&renderScale<1){renderScale=Math.min(1,renderScale+0.1);renderer.setPixelRatio(renderScale);resize();lastScaleChange=now;}
+    }
+  }
+  updateCamera(dt);
+  if(placed&&now-lastHud>250){ lastHud=now;
     const f=camForward();
     const pitch=Math.round(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(f.y,-1,1))));
     const dist=Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z);
@@ -326,8 +371,8 @@ function loop(){
     rel=((rel+540)%360)-180;
     const side=Math.abs(rel)<45?'FRONT':Math.abs(rel)>135?'BACK':(rel>0?'LEFT SIDE':'RIGHT SIDE');
     hud.style.display='block';
-    hud.innerHTML='Camera angle: '+pitch+'°<br>Camera height: '+camHeight.toFixed(2)+' m<br>'+
-      'Ezio distance: '+dist.toFixed(1)+' m<br>Ezio height: '+modelH.toFixed(2)+' m<br>Dikh raha hai: <b>'+side+'</b>';
+    hud.textContent='FPS '+fpsVal+'\nCamera angle: '+pitch+'°\nCamera height: '+camHeight.toFixed(2)+' m\n'+
+      'Ezio distance: '+dist.toFixed(1)+' m\nDikh raha hai: '+side;
   }
   renderer.render(scene,camera);
 }
@@ -359,8 +404,8 @@ taplayer.addEventListener('pointerdown',e=>{
   taplayer.style.display='none';replaceBtn.style.display='';
   if(flowTimer)clearInterval(flowTimer);
   prevGray=null;lastFlowT=performance.now();
-  flowTimer=setInterval(flowStep,110);
-  setStatus('Ezio '+d.toFixed(1)+' m door khara hai, height '+modelH.toFixed(2)+' m. Ab ahista ghoom kar chalo — front ke baad side, phir back dikhega. Upar left mein angle/distance live hai.',true);
+  flowTimer=setInterval(flowStep,170);
+  setStatus('Ezio '+d.toFixed(1)+' m door khara hai, height '+modelH.toFixed(2)+' m. Anchor lock hai, jitter smoothing on hai. Upar right FPS dekho — 25+ aana chahiye. Ahista ghoom kar chalo, side/back dikhega.',true);
 });
 
 /* ---------- camera fallback start ---------- */
@@ -369,7 +414,7 @@ async function startCamera(reason){
   if(stream){taplayer.style.display='block';return;}
   if(!isSecureContext){setStatus('Camera nahi khul sakta: page secure (https) nahi hai.');return;}
   setStatus((reason?reason+' ':'')+'Camera khul raha hai... Allow dabao.');
-  const tries=[{video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false},
+  const tries=[{video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}},audio:false},
                {video:true,audio:false}];
   let lastErr=null;
   for(const t of tries){
@@ -397,15 +442,15 @@ function buildXR(){
     new THREE.MeshBasicMaterial({color:0x2ee66b,side:THREE.DoubleSide}));
   ring.rotation.x=-Math.PI/2;xrReticle.add(ring);xrReticle.visible=false;xrScene.add(xrReticle);
   xrWrap=new THREE.Group();xrWrap.visible=false;xrScene.add(xrWrap);
-  new GLTFLoader().load('ezio.glb',g=>{
+  new GLTFLoader().load('ezio.glb?v=7',g=>{
     const box=new THREE.Box3().setFromObject(g.scene);
     const s=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
     xrBase=1/Math.max(s.y,0.001);
     g.scene.position.set(-c.x,-box.min.y,-c.z);
     xrWrap.add(g.scene);xrWrap.scale.setScalar(xrBase*modelH);
   });
-  xrRenderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-  xrRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  xrRenderer=new THREE.WebGLRenderer({antialias:false,alpha:true,powerPreference:'high-performance'});
+  xrRenderer.setPixelRatio(1);
   xrRenderer.setSize(innerWidth,innerHeight);xrRenderer.xr.enabled=true;
   xrRenderer.domElement.style.cssText='position:fixed;inset:0;z-index:9;display:none';
   document.body.appendChild(xrRenderer.domElement);
