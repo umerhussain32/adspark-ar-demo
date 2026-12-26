@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>AdSpark Burger House — Menu AR v3</title>
-<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<title>AdSpark Burger House — Menu AR v4</title>
+<script src="aframe.min.js"></script>
+<script src="mindar-image-aframe.prod.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif;color:#fff}
@@ -37,7 +37,7 @@ a-scene canvas{background:transparent !important}
 #errbox p{color:#fff;font-size:16px}
 #chromeBtn{border:2px solid #ffb042;border-radius:14px;background:transparent;color:#ffb042;font-size:16px;font-weight:800;padding:13px 20px}
 </style></head><body>
-<div id="ver">Version 3</div>
+<div id="ver">Version 4</div>
 <video id="fallbackCam" autoplay muted playsinline></video>
 <div id="ui">
 <h1>Burger House Menu AR</h1>
@@ -94,14 +94,14 @@ function say(t,cls){ bar.textContent=t; bar.className=cls||''; bar.style.display
    camera permission ka popup aksar aata hi nahi, screen kali atak jati hai.
    Is liye: pehchan karo, Chrome mein kholne ka button do, aur camera
    request par timeout lagao taake page hamesha ke liye atke nahi. */
-const PAGE_URL='https://umerhussain32.github.io/adspark-ar-demo/menu.html?v=3';
+const PAGE_URL='https://umerhussain32.github.io/adspark-ar-demo/menu.html?v=4';
 const UA=navigator.userAgent||'';
 const IN_APP=/FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|MicroMessenger|Line\/|; wv\)/i.test(UA);
 if(IN_APP) $('inapp').style.display='block';
 
 function openInChrome(){
   // Android par seedha Chrome kholne ki koshish; na ho to wapas isi page par
-  location.href='intent://umerhussain32.github.io/adspark-ar-demo/menu.html?v=3'
+  location.href='intent://umerhussain32.github.io/adspark-ar-demo/menu.html?v=4'
     +'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='
     +encodeURIComponent(PAGE_URL)+';end';
 }
@@ -204,18 +204,34 @@ async function waitCamera(ms){
   return null;
 }
 
-scene.addEventListener('loaded',()=>{
-  fixVideo();
-  $('start').disabled=false;
-  $('start').textContent='CAMERA KHOLO';
-});
-// agar loaded event miss ho jaye to 8s baad button on kar do
-setTimeout(()=>{ if($('start').disabled){ $('start').disabled=false; $('start').textContent='CAMERA KHOLO'; } },8000);
+/* v4: button tab hi on karo jab A-Frame + MindAR asal mein load ho jayein.
+   Pehle 8s baad andha button on ho jata tha; CDN fail ho to click par
+   scene.systems undefined par gir kar kali screen reh jati thi. */
+function sceneReady(){
+  return !!(window.AFRAME && scene.systems && scene.systems['mindar-image-system']);
+}
+const readyTimer=setInterval(()=>{
+  if(sceneReady()){
+    clearInterval(readyTimer);
+    fixVideo();
+    $('start').disabled=false;
+    $('start').textContent='CAMERA KHOLO';
+  }
+},300);
+setTimeout(()=>{
+  if(!sceneReady()){
+    clearInterval(readyTimer);
+    $('start').textContent='Load nahi hua — page reload karo';
+    showError('<b>AR load nahi hua.</b><br>Internet check karke page reload karo. '
+      +'Na chale to page Chrome mein kholo.');
+  }
+},25000);
 
 async function startAR(){
   $('errbox').style.display='none';
-  const sys=scene.systems['mindar-image-system'];
-  if(!sys){ showError('Tracking load nahi hua. Internet check karke page reload karo.'); return; }
+  const sys=scene.systems && scene.systems['mindar-image-system'];
+  if(!sys){ showError('<b>AR abhi load nahi hua.</b><br>Ek pal ruko, phir dobara try karo. '
+    +'Na chale to page reload karo.'); return; }
   $('start').disabled=true;
   $('start').textContent='Camera khul raha hai…';
   // Pehle khud camera khol kar pakka karo ke permission mil gayi hai.
@@ -243,9 +259,16 @@ async function startAR(){
     }
     return;
   }
+  // Camera preview foran dikhao taake kali screen kabhi na aaye;
+  // MindAR wali video is ke upar aa jayegi, ye neeche backup rahegi.
+  const fb=$('fallbackCam');
+  fb.srcObject=preStream; fb.muted=true;
+  fb.style.display='block';
+  fb.play().catch(()=>{});
   $('ui').style.display='none';
   $('ctrl').style.display='flex';
   say('Camera ON hai — ab camera menu card par rakho…');
+  setInterval(fixVideo,1000);
   try{
     if(started){ try{ sys.stop(); }catch(e){} await new Promise(r=>setTimeout(r,500)); }
     started=true;
@@ -265,7 +288,7 @@ async function startAR(){
   }
 }
 $('start').onclick=startAR;
-$('retry').onclick=()=>{ location.href='menu.html?v=3&r='+Date.now(); };
+$('retry').onclick=()=>{ location.href='menu.html?v=4&r='+Date.now(); };
 
 $('target').addEventListener('targetFound',()=>{
   say('Card mil gaya — burger card par hai. Camera ghuma kar dekho.','ok');
