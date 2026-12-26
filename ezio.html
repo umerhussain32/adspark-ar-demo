@@ -1,9 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>Ezio - Floor Detect AR v5</title>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<title>Ezio - AR v6</title>
 <script type="importmap">
 {"imports":{
  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -11,362 +10,475 @@
 }}
 </script>
 <style>
- *{box-sizing:border-box}
- body{margin:0;font-family:system-ui,sans-serif;background:#0d0d10;color:#f2f2f2;text-align:center}
- h1{font-size:20px;margin:10px 8px 2px}
- .ver{color:#8f8f9a;font-size:12px;margin:0 0 8px}
- #floorbtn{display:block;width:calc(100% - 24px);margin:8px 12px;background:#128a3a;color:#fff;border:0;
-   padding:18px;border-radius:16px;font-size:20px;font-weight:800}
- #status{margin:8px 12px;padding:12px;border-radius:12px;background:#22232a;color:#ffd7d7;
-   font-size:15px;line-height:1.45;min-height:48px}
+ *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+ body{margin:0;font-family:system-ui,sans-serif;background:#0d0d10;color:#f2f2f2;text-align:center;overflow-x:hidden}
+ h1{font-size:20px;margin:10px 8px 2px}.ver{color:#8f8f9a;font-size:12px;margin:0 0 8px}
+ #floorbtn{display:block;width:calc(100% - 24px);margin:8px 12px;background:#128a3a;color:#fff;border:0;padding:18px;border-radius:16px;font-size:20px;font-weight:800}
+ #status{margin:8px 12px;padding:12px;border-radius:12px;background:#22232a;color:#ffd7d7;font-size:15px;line-height:1.45;min-height:48px}
  #status.ok{background:#12351f;color:#b9f5c9}
- #stage{position:relative;width:100%;height:70vh;overflow:hidden;background:#141419;touch-action:none}
- #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1;background:#000}
- #anchor{position:absolute;z-index:2;width:260px;height:330px;left:50%;top:88%;
-   transform:translate(-50%,-100%);pointer-events:auto}
- #anchor model-viewer{width:100%;height:100%;background:transparent;--poster-color:transparent}
- #shadow{position:absolute;left:50%;bottom:-8px;width:62%;height:26px;transform:translateX(-50%);
-   background:radial-gradient(ellipse at center,rgba(0,0,0,.55),rgba(0,0,0,0) 70%);border-radius:50%}
- #taplayer{position:absolute;inset:0;z-index:3;display:none;cursor:crosshair}
- #taplayer .hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.65);
+ #stage{position:relative;width:100%;height:72vh;overflow:hidden;background:#000;touch-action:none}
+ #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;z-index:1}
+ #gl{position:absolute;inset:0;z-index:2;display:none}
+ #gl canvas{display:block}
+ #hud{position:absolute;z-index:5;left:8px;top:8px;background:rgba(0,0,0,.62);color:#c9ffd6;
+   padding:8px 10px;border-radius:10px;font-size:12px;line-height:1.5;text-align:left;display:none;pointer-events:none}
+ #taplayer{position:absolute;inset:0;z-index:4;display:none;cursor:crosshair}
+ #taplayer .hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(0,0,0,.7);
    color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;font-weight:700;white-space:nowrap}
- #ring{position:absolute;width:64px;height:26px;border:3px solid #2ee66b;border-radius:50%;
-   transform:translate(-50%,-50%);display:none;z-index:4;pointer-events:none;
-   box-shadow:0 0 14px rgba(46,230,107,.8)}
- .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
- .row button{background:#22232a;color:#eee;border:1px solid #3a3b45;padding:9px 16px;border-radius:20px;font-size:14px}
+ .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 8px 2px}
+ .row button{background:#22232a;color:#eee;border:1px solid #3a3b45;padding:9px 15px;border-radius:20px;font-size:14px}
  .row button.on{background:#128a3a;border-color:#128a3a;color:#fff;font-weight:700}
- p{color:#bbb;margin:6px 14px 14px;font-size:14px;line-height:1.45}
+ .slider{display:flex;align-items:center;gap:10px;justify-content:center;padding:8px 14px;color:#ccc;font-size:14px}
+ .slider input{flex:1;max-width:260px}
+ p{color:#bbb;margin:6px 14px 16px;font-size:14px;line-height:1.45}
  #xroverlay{display:none;position:fixed;inset:0;z-index:10;pointer-events:none}
- #xrmsg{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);
-   color:#fff;padding:10px 16px;border-radius:20px;font-size:15px;font-weight:700;text-align:center;max-width:92vw}
+ #xrmsg{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;padding:10px 16px;border-radius:20px;font-size:15px;font-weight:700;text-align:center;max-width:92vw}
  #xrrow{position:absolute;bottom:26px;left:0;right:0;display:flex;gap:8px;justify-content:center;pointer-events:auto}
  #xrrow button{background:rgba(20,20,25,.85);color:#fff;border:1px solid #555;padding:10px 16px;border-radius:20px;font-size:14px;font-weight:700}
 </style></head><body>
 <h1>Ezio Auditore — AR</h1>
-<p class="ver">Version 5 — floor/table detect wala version, marker nahi chahiye</p>
+<p class="ver">Version 6 — camera angle + height + ghoom kar side/back dekhna</p>
 <button id="floorbtn">🎯 FLOOR / TABLE DETECT KARO</button>
-<div id="status">Upar wala hara button dabao. Phone floor ya table detect karega, phir tap karke Ezio wahan khara kar do.</div>
+<div id="status">Hara button dabao. Camera khulega, floor/table par tap karoge, Ezio wahan asal size mein khara hoga. Phir ghoom kar us ke side aur peeche se bhi dekh sakoge.</div>
 <div id="stage">
   <video id="cam" autoplay playsinline webkit-playsinline muted></video>
-  <div id="anchor">
-    <div id="shadow"></div>
-    <model-viewer id="mv" src="ezio.glb" alt="Ezio 3D model"
-      camera-controls shadow-intensity="1" exposure="1.15"
-      camera-orbit="20deg 82deg auto" style="background:transparent"></model-viewer>
-  </div>
-  <div id="ring"></div>
-  <div id="taplayer"><div class="hint">👆 Floor / table par tap karo jahan Ezio khara karna hai</div></div>
+  <div id="gl"></div>
+  <div id="hud"></div>
+  <div id="taplayer"><div class="hint">👆 Floor / table par tap karo</div></div>
 </div>
 <div class="row">
-  <button data-s="0.35">Table size</button>
-  <button data-s="0.7">Bara</button>
-  <button data-s="1" class="on">Real height</button>
+  <button data-plane="floor" class="on">Floor</button>
+  <button data-plane="table">Table</button>
+  <button data-h="0.35">Table size</button>
+  <button data-h="0.9">Bara</button>
+  <button data-h="1.9" class="on">Real height</button>
   <button id="replace" style="display:none">Jagah badlo</button>
-  <button id="spin">Start rotate</button>
 </div>
-<p id="note">ARCore wale phone par asal floor detection (WebXR hit-test) chalega. Bina ARCore phone par camera floor ke point ko track karega — tile ke corner ya table ke kinare jaisi saaf jagah par tap karna, bilkul plain floor par tracking kamzor hoti hai.</p>
+<div class="slider"><span>Camera height</span>
+  <input id="camh" type="range" min="0.6" max="1.9" step="0.05" value="1.45">
+  <b id="camhv">1.45 m</b>
+</div>
+<p>Phone ko floor se takreeban jitna upar pakra hai, slider utna rakho — isi se distance aur Ezio ka size sahi banta hai. Ezio rakhne ke baad ahista ghoom kar chalo: pehle front, phir side, phir back nazar aayega. ARCore wale phone par asal floor detection chalega.</p>
 
 <div id="xroverlay">
   <div id="xrmsg">Camera floor ya table ki taraf karo, phone ahista ghumao. Hara ring aaye to screen tap karo.</div>
   <div id="xrrow">
-    <button data-xs="0.35">Table</button>
-    <button data-xs="0.7">Bara</button>
-    <button data-xs="1">Real height</button>
-    <button id="xrexit">Band karo</button>
+    <button data-xs="0.35">Table</button><button data-xs="0.9">Bara</button>
+    <button data-xs="1.9">Real height</button><button id="xrexit">Band karo</button>
   </div>
 </div>
 
-<script>
-var stage=document.getElementById('stage'), cam=document.getElementById('cam'),
-    anchor=document.getElementById('anchor'), ring=document.getElementById('ring'),
-    taplayer=document.getElementById('taplayer'), mv=document.getElementById('mv'),
-    statusEl=document.getElementById('status'), floorbtn=document.getElementById('floorbtn'),
-    replaceBtn=document.getElementById('replace');
-var stream=null, sizeMul=1, placed=false, anchorPt=null, trackTimer=null, lostCount=0;
-
-function setStatus(t,ok){ statusEl.textContent=t; statusEl.className=ok?'ok':''; }
-
-/* ---------- model size / position (fallback mode) ---------- */
-function layoutAnchor(){
-  var r=stage.getBoundingClientRect();
-  var x=anchorPt?anchorPt.x:r.width/2, y=anchorPt?anchorPt.y:r.height*0.88;
-  var yFrac=Math.max(0.15,Math.min(1,y/r.height));
-  /* neeche wala point = paas = bara model (perspective) */
-  var persp=0.45+0.85*Math.pow(yFrac,1.4);
-  var w=Math.round(250*persp*sizeMul);
-  anchor.style.width=w+'px'; anchor.style.height=Math.round(w*1.27)+'px';
-  anchor.style.left=x+'px'; anchor.style.top=y+'px';
-  ring.style.left=x+'px'; ring.style.top=y+'px';
-}
-window.addEventListener('resize',layoutAnchor); layoutAnchor();
-
-document.querySelectorAll('[data-s]').forEach(function(b){
-  b.addEventListener('click',function(){
-    document.querySelectorAll('[data-s]').forEach(function(x){x.classList.remove('on');});
-    b.classList.add('on'); sizeMul=parseFloat(b.dataset.s); layoutAnchor();
-    if(window.__xrSetSize) window.__xrSetSize(sizeMul);
-  });
-});
-var spin=document.getElementById('spin');
-spin.addEventListener('click',function(){
-  mv.autoRotate=!mv.autoRotate;
-  spin.textContent=mv.autoRotate?'Stop rotate':'Start rotate';
-});
-
-/* ---------- visual floor-point tracking (no-ARCore fallback) ----------
-   Tap wale floor point ki chhoti tasveer (template) har frame mein
-   dhoondte hain, model usi point ke saath chipka rehta hai.        */
-var proc=document.createElement('canvas'), pctx=proc.getContext('2d',{willReadFrequently:true});
-var PW=192, template=null, tplPt=null; /* small-frame coords */
-function coverMap(sx,sy){ /* screen point -> video pixel */
-  var r=stage.getBoundingClientRect(), vw=cam.videoWidth, vh=cam.videoHeight;
-  var sc=Math.max(r.width/vw,r.height/vh);
-  var ox=(r.width-vw*sc)/2, oy=(r.height-vh*sc)/2;
-  return {x:(sx-ox)/sc, y:(sy-oy)/sc, sc:sc, ox:ox, oy:oy};
-}
-function grayFrame(){
-  var vw=cam.videoWidth, vh=cam.videoHeight; if(!vw) return null;
-  var ph=Math.round(PW*vh/vw);
-  if(proc.width!==PW||proc.height!==ph){ proc.width=PW; proc.height=ph; }
-  pctx.drawImage(cam,0,0,PW,ph);
-  var d=pctx.getImageData(0,0,PW,ph).data, g=new Float32Array(PW*ph);
-  for(var i=0;i<PW*ph;i++) g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
-  return {g:g,w:PW,h:ph};
-}
-var TS=11; /* template half-size */
-function captureTemplate(sx,sy){
-  var f=grayFrame(); if(!f) return false;
-  var m=coverMap(sx,sy);
-  var cx=Math.round(m.x/cam.videoWidth*PW), cy=Math.round(m.y/cam.videoHeight*f.h);
-  if(cx<TS||cy<TS||cx>PW-TS||cy>f.h-TS) return false;
-  template=new Float32Array((2*TS+1)*(2*TS+1)); var mean=0,k=0;
-  for(var y=-TS;y<=TS;y++)for(var x=-TS;x<=TS;x++){ var v=f.g[(cy+y)*PW+(cx+x)]; template[k++]=v; mean+=v; }
-  mean/=k; var variance=0;
-  for(var i=0;i<k;i++){ template[i]-=mean; variance+=template[i]*template[i]; }
-  tplPt={x:cx,y:cy};
-  return variance/k>60; /* plain floor = kam variance = kamzor tracking */
-}
-function trackStep(){
-  if(!template||!stream) return;
-  var f=grayFrame(); if(!f) return;
-  var best=null,bestScore=1e18,R=20;
-  for(var step=2;step>=1;step--){
-    var cx0=best?best.x:tplPt.x, cy0=best?best.y:tplPt.y, rad=step===2?R:3;
-    for(var cy=cy0-rad;cy<=cy0+rad;cy+=step)for(var cx=cx0-rad;cx<=cx0+rad;cx+=step){
-      if(cx<TS||cy<TS||cx>PW-TS||cy>f.h-TS) continue;
-      var mean=0,k=0;
-      for(var y=-TS;y<=TS;y+=2)for(var x=-TS;x<=TS;x+=2){ mean+=f.g[(cy+y)*PW+(cx+x)]; k++; }
-      mean/=k; var score=0; k=0;
-      for(var y2=-TS;y2<=TS;y2+=2)for(var x2=-TS;x2<=TS;x2+=2){
-        var diff=(f.g[(cy+y2)*PW+(cx+x2)]-mean)-template[(y2+TS)*(2*TS+1)+(x2+TS)];
-        score+=diff*diff; k++;
-      }
-      score/=k;
-      if(score<bestScore){ bestScore=score; best={x:cx,y:cy}; }
-    }
-  }
-  if(best && bestScore<900){
-    lostCount=0;
-    tplPt=best;
-    var r=stage.getBoundingClientRect();
-    var m=coverMap(0,0);
-    var vx=best.x/PW*cam.videoWidth, vy=best.y/f.h*cam.videoHeight;
-    var sx=vx*m.sc+m.ox, sy=vy*m.sc+m.oy;
-    if(anchorPt){ anchorPt.x+=(sx-anchorPt.x)*0.55; anchorPt.y+=(sy-anchorPt.y)*0.55; }
-    else anchorPt={x:sx,y:sy};
-    layoutAnchor();
-  }else{
-    lostCount++;
-    if(lostCount===25) setStatus('Floor point kho gaya hai. "Jagah badlo" dabao aur tile ke corner ya table ke kinare par tap karo.');
-  }
-}
-function startTracking(){ stopTracking(); trackTimer=setInterval(trackStep,90); }
-function stopTracking(){ if(trackTimer){ clearInterval(trackTimer); trackTimer=null; } }
-
-/* ---------- tap to place (fallback) ---------- */
-function armTap(){
-  taplayer.style.display='block';
-  setStatus('Floor ya table par tap karo jahan Ezio khara karna hai. Tile ka corner ya table ka kinara best hai.',true);
-}
-taplayer.addEventListener('pointerdown',function(e){
-  var r=stage.getBoundingClientRect();
-  var sx=e.clientX-r.left, sy=e.clientY-r.top;
-  anchorPt={x:sx,y:sy}; placed=true; lostCount=0;
-  var strong=captureTemplate(sx,sy);
-  taplayer.style.display='none';
-  ring.style.display='block';
-  replaceBtn.style.display='';
-  layoutAnchor(); startTracking();
-  setStatus(strong
-    ? 'Ezio floor par khara hai aur point track ho raha hai. Phone ghumao, wo jagah ke saath rahega. Drag karke model ghumao.'
-    : 'Ezio khara hai, lekin ye jagah bilkul plain hai is liye tracking kamzor hogi. Behtar: "Jagah badlo" se tile ke corner par tap karo.',true);
-});
-replaceBtn.addEventListener('click',armTap);
-
-/* ---------- camera fallback ---------- */
-async function startCameraFallback(reason){
-  if(stream){ armTap(); return; }
-  if(!window.isSecureContext){ setStatus('Camera nahi khul sakta: page secure (https) nahi hai.'); return; }
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-    setStatus('Is browser mein camera support nahi mila. Chrome mein ye page kholo.'); return; }
-  setStatus((reason?reason+' ':'')+'Camera khul raha hai... permission aaye to Allow dabao.');
-  var tries=[{video:{facingMode:{ideal:'environment'}},audio:false},
-             {video:true,audio:false},
-             {video:{facingMode:'user'},audio:false}], lastErr=null;
-  for(var i=0;i<tries.length;i++){
-    try{ stream=await navigator.mediaDevices.getUserMedia(tries[i]); break; }
-    catch(e){ lastErr=e; stream=null;
-      if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError')) break; }
-  }
-  if(!stream){
-    setStatus('Camera nahi khula ('+(lastErr?lastErr.name:'Unknown')+'). Chrome mein lock icon dabao, Site settings mein Camera ko Allow karo, phir hara button dobara dabao.');
-    return;
-  }
-  cam.srcObject=stream; cam.style.display='block';
-  try{ await cam.play(); }catch(e){}
-  floorbtn.textContent='🎯 FLOOR / TABLE DETECT KARO (camera mode)';
-  armTap();
-}
-
-/* ---------- main button: WebXR first, fallback after ---------- */
-floorbtn.addEventListener('click',async function(){
-  if(window.__xrStart){
-    setStatus('Floor detection shuru ho raha hai...');
-    var ok=await window.__xrStart(sizeMul);
-    if(ok) return;
-  }
-  startCameraFallback('Is phone par ARCore floor detection nahi hai, is liye camera tracking mode chal raha hai.');
-});
-
-/* support check on load */
-(async function(){
-  try{
-    if(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')){
-      setStatus('Is phone mein asal floor detection hai. Hara button dabao, camera floor/table ki taraf karo, hara ring aaye to tap karke Ezio rakho.',true);
-    }else{
-      setStatus('Is phone mein ARCore floor detection nahi hai. Hara button dabao — camera mode mein floor/table par tap karoge, Ezio wahan khara hoga aur point track hoga. Marker nahi chahiye.');
-    }
-  }catch(e){}
-})();
-</script>
-
 <script type="module">
-/* ---------- WebXR hit-test floor/table detection ---------- */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const overlay=document.getElementById('xroverlay'), xrmsg=document.getElementById('xrmsg');
-let renderer,scene,camera,reticle,modelWrap,modelInner,hitSource=null,hitReq=false;
-let xrSize=1, baseScale=1, placedXR=false;
+const $=id=>document.getElementById(id);
+const stage=$('stage'),cam=$('cam'),statusEl=$('status'),floorbtn=$('floorbtn'),
+      taplayer=$('taplayer'),hud=$('hud'),replaceBtn=$('replace');
+const setStatus=(t,ok)=>{statusEl.textContent=t;statusEl.className=ok?'ok':'';};
 
-function buildScene(){
-  scene=new THREE.Scene();
-  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.01,50);
-  scene.add(new THREE.HemisphereLight(0xffffff,0x444455,1.6));
-  const dir=new THREE.DirectionalLight(0xffffff,2.2); dir.position.set(2,4,2); scene.add(dir);
+let modelH=1.9, plane='floor', stream=null, placed=false;
+let camHeight=1.45;
 
-  reticle=new THREE.Group();
-  const ringGeo=new THREE.RingGeometry(0.14,0.17,40);
-  const ring=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:0x2ee66b,side:THREE.DoubleSide}));
-  ring.rotation.x=-Math.PI/2; reticle.add(ring);
-  const dot=new THREE.Mesh(new THREE.CircleGeometry(0.02,20),
-    new THREE.MeshBasicMaterial({color:0x2ee66b,side:THREE.DoubleSide}));
-  dot.rotation.x=-Math.PI/2; reticle.add(dot);
-  reticle.visible=false; scene.add(reticle);
+/* ---------- three scene over camera ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+$('gl').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(62,1,0.05,60);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444455,1.7));
+const sun=new THREE.DirectionalLight(0xffffff,2.4); sun.position.set(2,5,2); scene.add(sun);
 
-  modelWrap=new THREE.Group(); modelWrap.visible=false; scene.add(modelWrap);
-  new GLTFLoader().load('ezio.glb',g=>{
-    modelInner=g.scene;
-    const box=new THREE.Box3().setFromObject(modelInner);
-    const size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
-    baseScale=1.9/Math.max(size.y,0.001); /* real height ~1.9 m */
-    modelInner.position.set(-center.x,-box.min.y,-center.z);
-    modelWrap.add(modelInner); applySize();
-  },undefined,()=>{ xrmsg.textContent='Model load nahi hua. Internet check karke dobara try karo.'; });
+const modelWrap=new THREE.Group(); modelWrap.visible=false; scene.add(modelWrap);
+let baseScale=1, modelReady=false;
+new GLTFLoader().load('ezio.glb',g=>{
+  const inner=g.scene;
+  const box=new THREE.Box3().setFromObject(inner);
+  const size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
+  baseScale=1/Math.max(size.y,0.001);           /* 1 unit = 1 metre of model */
+  inner.position.set(-c.x,-box.min.y,-c.z);
+  modelWrap.add(inner); applyModelH(); modelReady=true;
+},undefined,()=>setStatus('Model load nahi hua. Internet check karke page dobara kholo.'));
+function applyModelH(){ modelWrap.scale.setScalar(baseScale*modelH); }
 
-  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  renderer.setSize(innerWidth,innerHeight);
-  renderer.xr.enabled=true;
-  renderer.domElement.style.cssText='position:fixed;inset:0;z-index:9;display:none';
-  document.body.appendChild(renderer.domElement);
+/* soft ground shadow disc under model */
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(0.42,32),
+  new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.35,depthWrite:false}));
+shadow.rotation.x=-Math.PI/2; shadow.position.y=0.01; shadow.visible=false; scene.add(shadow);
+
+function resize(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
 }
-function applySize(){ if(modelWrap) modelWrap.scale.setScalar(baseScale*xrSize); }
-window.__xrSetSize=s=>{ xrSize=s; applySize(); };
-document.querySelectorAll('[data-xs]').forEach(b=>b.addEventListener('click',()=>{
-  xrSize=parseFloat(b.dataset.xs); applySize();
-  document.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',parseFloat(x.dataset.s)===xrSize));
-  if(window.__setFallbackSize) window.__setFallbackSize(xrSize);
-}));
+addEventListener('resize',resize); resize();
 
-window.__xrStart=async function(size){
-  xrSize=size||1;
-  if(!navigator.xr) return false;
-  let supported=false;
-  try{ supported=await navigator.xr.isSessionSupported('immersive-ar'); }catch(e){}
-  if(!supported) return false;
+/* ---------- device orientation = camera angle ---------- */
+let gyroOK=false, rawQuat=new THREE.Quaternion(), haveGyro=false;
+const zee=new THREE.Vector3(0,0,1), euler=new THREE.Euler(),
+      q0=new THREE.Quaternion(), q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
+addEventListener('deviceorientation',e=>{
+  if(e.alpha===null) return;
+  haveGyro=true;
+  const a=THREE.MathUtils.degToRad(e.alpha), b=THREE.MathUtils.degToRad(e.beta||0),
+        g=THREE.MathUtils.degToRad(e.gamma||0),
+        o=THREE.MathUtils.degToRad((screen.orientation&&screen.orientation.angle)||window.orientation||0);
+  euler.set(b,a,-g,'YXZ');
+  rawQuat.setFromEuler(euler);
+  rawQuat.multiply(q1);
+  rawQuat.multiply(q0.setFromAxisAngle(zee,-o));
+});
+async function enableGyro(){
   try{
-    if(!renderer) buildScene();
-    applySize();
+    if(typeof DeviceOrientationEvent!=='undefined' &&
+       typeof DeviceOrientationEvent.requestPermission==='function'){
+      gyroOK=(await DeviceOrientationEvent.requestPermission())==='granted';
+    } else gyroOK=true;
+  }catch(e){ gyroOK=false; }
+}
+
+/* camera world state */
+const camPos=new THREE.Vector3(0,camHeight,0);
+const modelPos=new THREE.Vector3(0,0,-2.5);
+let dragYaw=0,dragPitch=-0.35,dragging=false,lastPX=0,lastPY=0;
+stage.addEventListener('pointerdown',e=>{
+  if(taplayer.style.display==='block') return;
+  dragging=true;lastPX=e.clientX;lastPY=e.clientY;
+});
+addEventListener('pointermove',e=>{
+  if(!dragging||haveGyro) return;
+  dragYaw-=(e.clientX-lastPX)*0.005;
+  dragPitch=THREE.MathUtils.clamp(dragPitch-(e.clientY-lastPY)*0.005,-1.2,0.6);
+  lastPX=e.clientX;lastPY=e.clientY;
+});
+addEventListener('pointerup',()=>dragging=false);
+
+function camForward(){
+  const f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  return f;
+}
+function updateCamera(){
+  camPos.y=camHeight;
+  camera.position.copy(camPos);
+  if(haveGyro) camera.quaternion.copy(rawQuat);
+  else{
+    euler.set(dragPitch,dragYaw,0,'YXZ');
+    camera.quaternion.setFromEuler(euler);
+  }
+}
+
+/* ---------- tap: ray -> floor plane, distance from camera height ---------- */
+function placeAtTap(sx,sy){
+  updateCamera();
+  const r=stage.getBoundingClientRect();
+  const ndc=new THREE.Vector3((sx/r.width)*2-1,-(sy/r.height)*2+1,0.5).unproject(camera);
+  const dir=ndc.sub(camera.position).normalize();
+  let p;
+  if(dir.y<-0.04){
+    const t=(0-camPos.y)/dir.y;                    /* floor plane y=0 */
+    p=camPos.clone().addScaledVector(dir,t);
+  }else{
+    const f=camForward(); f.y=0; f.normalize();
+    p=camPos.clone().addScaledVector(f,2.5); p.y=0;
+  }
+  /* keep sane distance 0.6 .. 7 m */
+  const dx=p.x-camPos.x,dz=p.z-camPos.z,d=Math.hypot(dx,dz)||0.001;
+  const dc=THREE.MathUtils.clamp(d,0.6,7);
+  modelPos.set(camPos.x+dx/d*dc,0,camPos.z+dz/d*dc);
+  modelWrap.position.copy(modelPos);
+  shadow.position.set(modelPos.x,0.01,modelPos.z);
+  shadow.scale.setScalar(Math.max(modelH,0.3)/1.9);
+  /* front faces the user at placement; walk around to see side/back */
+  modelWrap.rotation.y=Math.atan2(camPos.x-modelPos.x,camPos.z-modelPos.z);
+  modelWrap.visible=shadow.visible=true; placed=true;
+  captureTemplate(sx,sy);
+  return dc;
+}
+
+/* ---------- visual tracking: optical flow + floor anchor ----------
+   Grid patches matched frame-to-frame give image motion. Lateral flow
+   + divergence estimate how the phone moved sideways / forward, so
+   walking in a circle moves the camera around the fixed model and
+   its side/back come into view. A template at the model's base
+   corrects drift. Rotation itself comes from the gyro.            */
+const PW=160, proc=document.createElement('canvas'), pctx=proc.getContext('2d',{willReadFrequently:true});
+let prevGray=null, prevW=0, prevH=0, flowTimer=null;
+let template=null,tplPt=null; const TS=9;
+function grayFrame(){
+  const vw=cam.videoWidth,vh=cam.videoHeight; if(!vw) return null;
+  const ph=Math.round(PW*vh/vw);
+  if(proc.width!==PW||proc.height!==ph){proc.width=PW;proc.height=ph;}
+  pctx.drawImage(cam,0,0,PW,ph);
+  const d=pctx.getImageData(0,0,PW,ph).data,g=new Float32Array(PW*ph);
+  for(let i=0;i<PW*ph;i++) g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
+  return {g,w:PW,h:ph};
+}
+function screenToSmall(sx,sy,h){
+  const r=stage.getBoundingClientRect(),vw=cam.videoWidth,vh=cam.videoHeight;
+  const sc=Math.max(r.width/vw,r.height/vh),ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
+  return {x:((sx-ox)/sc)/vw*PW, y:((sy-oy)/sc)/vh*h};
+}
+function smallToScreen(x,y,h){
+  const r=stage.getBoundingClientRect(),vw=cam.videoWidth,vh=cam.videoHeight;
+  const sc=Math.max(r.width/vw,r.height/vh),ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
+  return {x:(x/PW*vw)*sc+ox, y:(y/h*vh)*sc+oy};
+}
+function captureTemplate(sx,sy){
+  const f=grayFrame(); if(!f){template=null;return;}
+  const p=screenToSmall(sx,sy,f.h),cx=Math.round(p.x),cy=Math.round(p.y);
+  if(cx<TS||cy<TS||cx>PW-TS||cy>f.h-TS){template=null;return;}
+  template=new Float32Array((2*TS+1)*(2*TS+1));let mean=0,k=0;
+  for(let y=-TS;y<=TS;y++)for(let x=-TS;x<=TS;x++){const v=f.g[(cy+y)*PW+cx+x];template[k++]=v;mean+=v;}
+  mean/=k;let va=0;
+  for(let i=0;i<k;i++){template[i]-=mean;va+=template[i]*template[i];}
+  if(va/k<40){template=null;return;}        /* plain floor: no anchor */
+  tplPt={x:cx,y:cy};
+}
+function matchPatch(prev,cur,cx,cy,R){
+  let best=null,bestScore=1e18;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    const nx=cx+dx,ny=cy+dy;
+    if(nx<6||ny<6||nx>PW-6||ny>cur.h-6) continue;
+    let s=0;
+    for(let y=-5;y<=5;y+=2)for(let x=-5;x<=5;x+=2){
+      const d=cur.g[(ny+y)*PW+nx+x]-prev.g[(cy+y)*PW+cx+x]; s+=d*d;
+    }
+    if(s<bestScore){bestScore=s;best={dx,dy,score:s/36};}
+  }
+  return best;
+}
+const median=a=>{a.sort((x,y)=>x-y);return a.length?a[a.length>>1]:0;};
+let lastFlowT=0;
+function flowStep(){
+  if(!stream||!placed) return;
+  const f=grayFrame(); if(!f) return;
+  const now=performance.now(), dt=Math.min(0.25,(now-lastFlowT)/1000||0.1); lastFlowT=now;
+  if(prevGray&&prevW===f.w&&prevH===f.h){
+    const dxs=[],dys=[],rad=[];
+    for(let gy=0.18;gy<0.95;gy+=0.19)for(let gx=0.12;gx<0.95;gx+=0.17){
+      const cx=Math.round(gx*PW),cy=Math.round(gy*f.h);
+      /* skip centre where the model itself is */
+      if(Math.abs(gx-0.5)<0.16&&gy<0.75) continue;
+      const m=matchPatch(prevGray,f,cx,cy,6);
+      if(m&&m.score<700){
+        dxs.push(m.dx);dys.push(m.dy);
+        rad.push(m.dx*(gx-0.5)+m.dy*(gy-0.5));   /* outward = moving forward */
+      }
+    }
+    if(dxs.length>=6){
+      const mdx=median(dxs),mdy=median(dys),mrad=median(rad);
+      const dist=Math.max(0.6,Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z));
+      const focal=PW/(2*Math.tan(THREE.MathUtils.degToRad(31))); /* ~62deg vFOV */
+      /* remove the part of flow caused by pure rotation (gyro already handles it) */
+      let lat=-(mdx/focal)*dist;                  /* metres this step, sideways */
+      let fwd=(mrad/0.25/focal)*dist*0.6;         /* divergence -> forward */
+      lat=THREE.MathUtils.clamp(lat,-0.06,0.06);
+      fwd=THREE.MathUtils.clamp(fwd,-0.06,0.06);
+      if(Math.abs(lat)>0.004||Math.abs(fwd)>0.004){
+        const fw=camForward();fw.y=0;fw.normalize();
+        const right=new THREE.Vector3(-fw.z,0,fw.x);
+        camPos.addScaledVector(right,lat*0.7);
+        camPos.addScaledVector(fw,fwd*0.7);
+      }
+    }
+    /* anchor: template at model base should stay where model base projects */
+    if(template&&tplPt){
+      let best=null,bestScore=1e18;
+      for(let cy=tplPt.y-14;cy<=tplPt.y+14;cy+=2)for(let cx=tplPt.x-14;cx<=tplPt.x+14;cx+=2){
+        if(cx<TS||cy<TS||cx>PW-TS||cy>f.h-TS) continue;
+        let mean=0,k=0;
+        for(let y=-TS;y<=TS;y+=2)for(let x=-TS;x<=TS;x+=2){mean+=f.g[(cy+y)*PW+cx+x];k++;}
+        mean/=k;let s=0;
+        for(let y=-TS;y<=TS;y+=2)for(let x=-TS;x<=TS;x+=2){
+          const d=(f.g[(cy+y)*PW+cx+x]-mean)-template[(y+TS)*(2*TS+1)+(x+TS)];s+=d*d;
+        }
+        if(s<bestScore){bestScore=s;best={x:cx,y:cy};}
+      }
+      if(best&&bestScore<60000){
+        tplPt=best;
+        const sp=smallToScreen(best.x,best.y,f.h);
+        const proj=modelPos.clone().project(camera);
+        const r=stage.getBoundingClientRect();
+        const px=(proj.x*0.5+0.5)*r.width, py=(-proj.y*0.5+0.5)*r.height;
+        const errX=sp.x-px;                        /* tracked point vs model base */
+        if(Math.abs(errX)>14&&Math.abs(errX)<r.width*0.45){
+          const fw=camForward();fw.y=0;fw.normalize();
+          const right=new THREE.Vector3(-fw.z,0,fw.x);
+          const dist=Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z);
+          camPos.addScaledVector(right,-(errX/r.width)*dist*0.25);
+        }
+      }
+    }
+  }
+  prevGray=f.g;prevW=f.w;prevH=f.h;
+}
+
+/* ---------- render loop + HUD ---------- */
+function loop(){
+  requestAnimationFrame(loop);
+  updateCamera();
+  if(placed){
+    const f=camForward();
+    const pitch=Math.round(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(f.y,-1,1))));
+    const dist=Math.hypot(modelPos.x-camPos.x,modelPos.z-camPos.z);
+    /* which side of Ezio are we looking at? */
+    const toCam=Math.atan2(camPos.x-modelPos.x,camPos.z-modelPos.z);
+    let rel=THREE.MathUtils.radToDeg(toCam-modelWrap.rotation.y);
+    rel=((rel+540)%360)-180;
+    const side=Math.abs(rel)<45?'FRONT':Math.abs(rel)>135?'BACK':(rel>0?'LEFT SIDE':'RIGHT SIDE');
+    hud.style.display='block';
+    hud.innerHTML='Camera angle: '+pitch+'°<br>Camera height: '+camHeight.toFixed(2)+' m<br>'+
+      'Ezio distance: '+dist.toFixed(1)+' m<br>Ezio height: '+modelH.toFixed(2)+' m<br>Dikh raha hai: <b>'+side+'</b>';
+  }
+  renderer.render(scene,camera);
+}
+loop();
+
+/* ---------- controls ---------- */
+document.querySelectorAll('[data-h]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-h]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');modelH=parseFloat(b.dataset.h);applyModelH();
+  shadow.scale.setScalar(Math.max(modelH,0.3)/1.9);
+}));
+document.querySelectorAll('[data-plane]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-plane]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');plane=b.dataset.plane;
+  camHeight=plane==='table'?0.65:1.45;
+  $('camh').value=camHeight;$('camhv').textContent=camHeight.toFixed(2)+' m';
+}));
+$('camh').addEventListener('input',e=>{
+  camHeight=parseFloat(e.target.value);
+  $('camhv').textContent=camHeight.toFixed(2)+' m';
+});
+replaceBtn.addEventListener('click',()=>{
+  taplayer.style.display='block';
+  setStatus('Nayi jagah par tap karo jahan Ezio khara karna hai.',true);
+});
+taplayer.addEventListener('pointerdown',e=>{
+  const r=stage.getBoundingClientRect();
+  const d=placeAtTap(e.clientX-r.left,e.clientY-r.top);
+  taplayer.style.display='none';replaceBtn.style.display='';
+  if(flowTimer)clearInterval(flowTimer);
+  prevGray=null;lastFlowT=performance.now();
+  flowTimer=setInterval(flowStep,110);
+  setStatus('Ezio '+d.toFixed(1)+' m door khara hai, height '+modelH.toFixed(2)+' m. Ab ahista ghoom kar chalo — front ke baad side, phir back dikhega. Upar left mein angle/distance live hai.',true);
+});
+
+/* ---------- camera fallback start ---------- */
+async function startCamera(reason){
+  await enableGyro();
+  if(stream){taplayer.style.display='block';return;}
+  if(!isSecureContext){setStatus('Camera nahi khul sakta: page secure (https) nahi hai.');return;}
+  setStatus((reason?reason+' ':'')+'Camera khul raha hai... Allow dabao.');
+  const tries=[{video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false},
+               {video:true,audio:false}];
+  let lastErr=null;
+  for(const t of tries){
+    try{stream=await navigator.mediaDevices.getUserMedia(t);break;}
+    catch(e){lastErr=e;if(e.name==='NotAllowedError')break;}
+  }
+  if(!stream){setStatus('Camera nahi khula ('+(lastErr?lastErr.name:'?')+'). Chrome lock icon → Site settings → Camera → Allow, phir hara button dabao.');return;}
+  cam.srcObject=stream;cam.style.display='block';$('gl').style.display='block';
+  try{await cam.play();}catch(e){}
+  resize();
+  floorbtn.textContent='🎯 FLOOR / TABLE DETECT KARO (camera mode)';
+  taplayer.style.display='block';
+  setStatus('Floor ya table par tap karo. Camera ka angle aur height dekh kar distance khud niklega, Ezio asal size mein wahan khara hoga.',true);
+}
+
+/* ---------- WebXR (ARCore) path: true floor detection ---------- */
+let xrRenderer,xrScene,xrCam,xrReticle,xrWrap,xrBase=1,hitSource=null,hitReq=false,xrPlaced=false;
+function buildXR(){
+  xrScene=new THREE.Scene();
+  xrCam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.01,50);
+  xrScene.add(new THREE.HemisphereLight(0xffffff,0x444455,1.7));
+  const d=new THREE.DirectionalLight(0xffffff,2.4);d.position.set(2,5,2);xrScene.add(d);
+  xrReticle=new THREE.Group();
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.14,0.17,40),
+    new THREE.MeshBasicMaterial({color:0x2ee66b,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;xrReticle.add(ring);xrReticle.visible=false;xrScene.add(xrReticle);
+  xrWrap=new THREE.Group();xrWrap.visible=false;xrScene.add(xrWrap);
+  new GLTFLoader().load('ezio.glb',g=>{
+    const box=new THREE.Box3().setFromObject(g.scene);
+    const s=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
+    xrBase=1/Math.max(s.y,0.001);
+    g.scene.position.set(-c.x,-box.min.y,-c.z);
+    xrWrap.add(g.scene);xrWrap.scale.setScalar(xrBase*modelH);
+  });
+  xrRenderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  xrRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  xrRenderer.setSize(innerWidth,innerHeight);xrRenderer.xr.enabled=true;
+  xrRenderer.domElement.style.cssText='position:fixed;inset:0;z-index:9;display:none';
+  document.body.appendChild(xrRenderer.domElement);
+}
+document.querySelectorAll('[data-xs]').forEach(b=>b.addEventListener('click',()=>{
+  modelH=parseFloat(b.dataset.xs);
+  if(xrWrap)xrWrap.scale.setScalar(xrBase*modelH);applyModelH();
+}));
+async function startXR(){
+  if(!navigator.xr)return false;
+  let ok=false;try{ok=await navigator.xr.isSessionSupported('immersive-ar');}catch(e){}
+  if(!ok)return false;
+  try{
+    if(!xrRenderer)buildXR();
+    if(xrWrap)xrWrap.scale.setScalar(xrBase*modelH);
+    const overlay=$('xroverlay'),msg=$('xrmsg');
     const session=await navigator.xr.requestSession('immersive-ar',{
       requiredFeatures:['hit-test'],
       optionalFeatures:['dom-overlay','plane-detection','local-floor'],
-      domOverlay:{root:overlay}
-    });
-    renderer.domElement.style.display='block';
-    overlay.style.display='block';
-    xrmsg.textContent='Camera floor ya table ki taraf karo, phone ahista ghumao. Hara ring aaye to screen tap karo.';
-    await renderer.xr.setSession(session);
-    hitSource=null; hitReq=false; placedXR=false; modelWrap.visible=false;
-
+      domOverlay:{root:overlay}});
+    xrRenderer.domElement.style.display='block';overlay.style.display='block';
+    await xrRenderer.xr.setSession(session);
+    hitSource=null;hitReq=false;xrPlaced=false;xrWrap.visible=false;
     session.addEventListener('select',()=>{
-      if(reticle.visible){
-        modelWrap.position.copy(reticle.position);
-        modelWrap.quaternion.copy(reticle.quaternion);
-        modelWrap.visible=true; placedXR=true;
-        xrmsg.textContent='Ezio floor par khara hai. Jagah badalne ke liye ring wali jagah par dobara tap karo.';
+      if(xrReticle.visible){
+        xrWrap.position.copy(xrReticle.position);
+        /* face the user, then walk around for side/back */
+        const cp=new THREE.Vector3();xrCam.getWorldPosition(cp);
+        xrWrap.rotation.y=Math.atan2(cp.x-xrWrap.position.x,cp.z-xrWrap.position.z);
+        xrWrap.visible=true;xrPlaced=true;
+        msg.textContent='Ezio khara hai. Ghoom kar chalo, side aur back dikhega. Jagah badalne ke liye dobara tap karo.';
       }
     });
     session.addEventListener('end',()=>{
-      overlay.style.display='none';
-      renderer.domElement.style.display='none';
-      renderer.setAnimationLoop(null);
+      overlay.style.display='none';xrRenderer.domElement.style.display='none';
+      xrRenderer.setAnimationLoop(null);
     });
-    document.getElementById('xrexit').onclick=()=>session.end();
-
-    renderer.setAnimationLoop((t,frame)=>{
+    $('xrexit').onclick=()=>session.end();
+    xrRenderer.setAnimationLoop((t,frame)=>{
       if(frame){
-        const ref=renderer.xr.getReferenceSpace();
-        if(!hitReq){
-          hitReq=true;
-          frame.session.requestReferenceSpace('viewer').then(vs=>
-            frame.session.requestHitTestSource({space:vs}).then(s=>{hitSource=s;})
-          ).catch(()=>{});
+        const ref=xrRenderer.xr.getReferenceSpace();
+        if(!hitReq){hitReq=true;
+          frame.session.requestReferenceSpace('viewer')
+            .then(vs=>frame.session.requestHitTestSource({space:vs}))
+            .then(s=>hitSource=s).catch(()=>{});
         }
         if(hitSource){
           const hits=frame.getHitTestResults(hitSource);
           if(hits.length){
             const pose=hits[0].getPose(ref);
-            reticle.visible=true;
-            reticle.position.set(pose.transform.position.x,pose.transform.position.y,pose.transform.position.z);
-            reticle.quaternion.set(pose.transform.orientation.x,pose.transform.orientation.y,
-                                   pose.transform.orientation.z,pose.transform.orientation.w);
-            if(!placedXR) xrmsg.textContent='Floor / table mil gaya. Screen tap karo, Ezio ring wali jagah khara ho jayega.';
-          }else{
-            reticle.visible=false;
-            if(!placedXR) xrmsg.textContent='Floor dhoond raha hai... camera floor/table ki taraf karke phone ahista ghumao.';
-          }
+            xrReticle.visible=true;
+            xrReticle.position.set(pose.transform.position.x,pose.transform.position.y,pose.transform.position.z);
+            if(!xrPlaced)msg.textContent='Floor/table mil gaya. Tap karo, Ezio wahan khara hoga.';
+          }else{xrReticle.visible=false;
+            if(!xrPlaced)msg.textContent='Floor dhoond raha hai... camera floor ki taraf karke ahista ghumao.';}
         }
       }
-      renderer.render(scene,camera);
+      xrRenderer.render(xrScene,xrCam);
     });
     return true;
-  }catch(e){
-    overlay.style.display='none';
-    if(renderer) renderer.domElement.style.display='none';
-    return false;
-  }
-};
+  }catch(e){$('xroverlay').style.display='none';return false;}
+}
+
+floorbtn.addEventListener('click',async()=>{
+  setStatus('Floor detection shuru ho raha hai...');
+  if(await startXR())return;
+  startCamera('Is phone mein ARCore nahi hai, is liye gyro + camera tracking mode chal raha hai.');
+});
+(async()=>{
+  try{
+    if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))
+      setStatus('Is phone mein asal floor detection hai. Hara button dabao, ring aaye to tap karo, phir ghoom kar Ezio ko har taraf se dekho.',true);
+  }catch(e){}
+})();
 </script>
 </body></html>
